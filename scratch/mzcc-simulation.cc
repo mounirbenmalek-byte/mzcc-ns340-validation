@@ -1127,6 +1127,23 @@ void RunE32(SimParams p, std::ofstream& csv) {
     RunSimulation(p, csv);
 }
 
+// E34 — Adaptive DZAR grace: local EWMA of targeted-response RTT,
+// bounded to 100–250 ms; startup estimate reproduces the E33 150 ms candidate.
+void RunE34(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E34 requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.adaptiveDzarGrace = true;
+    p.dzarGraceMs = 150; // startup fallback; EWMA controls subsequent requests
+    p.alpha = 0.4;
+    p.experiment = "E34_MZCC_DZAR_ADAPTIVE_GRACE";
+    ApplyMobilityPreset(p);
+    NS_LOG_INFO("=== E34 adaptive DZAR grace seed=" << p.seed
+                << " mobility=" << p.mobility << " ===");
+    RunSimulation(p, csv);
+}
+
 // ============================================================
 // ALL_COOP — Run all 5 cooperative baselines + MZCC variants
 // Produces the full comparison table for the paper.
@@ -1294,6 +1311,7 @@ int main(int argc, char* argv[]) {
     else if (exp == "E20")      RunE20(p, csvFile);
     else if (exp == "E21")      RunE21(p, csvFile);
     else if (exp == "E32")      RunE32(p, csvFile);
+    else if (exp == "E34")      RunE34(p, csvFile);
     else if (exp == "E31") {
         NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi, "E31 requires packet mode and native ZCDI");
         p.policy = "MZCC_1H";
