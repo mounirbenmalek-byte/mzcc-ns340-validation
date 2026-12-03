@@ -199,6 +199,14 @@ struct MzccStats {
     uint64_t decisionLatencySamples;
     uint64_t graceWaitSamples;
     uint64_t postDispatchSamples;
+    double totalTargetedResponseRttMs;
+    double totalFallbackCacheResponseRttMs;
+    double totalOriginResponseRttMs;
+    uint64_t targetedResponseSamples;
+    uint64_t fallbackCacheResponseSamples;
+    uint64_t originResponseSamples;
+    uint64_t candidateExpiredRejections;
+    uint64_t candidateNonSymmetricRejections;
 
     // Latency (milliseconds)
     double   totalLatencyMs;
@@ -239,7 +247,12 @@ struct MzccStats {
           dzarTargetedResponses(0), nativeZcdiReceived(0), totalPacketRttMs(0.0),
           totalDecisionLatencyMs(0.0), totalGraceWaitMs(0.0),
           totalPostDispatchMs(0.0), decisionLatencySamples(0),
-          graceWaitSamples(0), postDispatchSamples(0), totalLatencyMs(0.0), minLatencyMs(1e9), maxLatencyMs(0.0),
+          graceWaitSamples(0), postDispatchSamples(0),
+          totalTargetedResponseRttMs(0.0), totalFallbackCacheResponseRttMs(0.0),
+          totalOriginResponseRttMs(0.0), targetedResponseSamples(0),
+          fallbackCacheResponseSamples(0), originResponseSamples(0),
+          candidateExpiredRejections(0), candidateNonSymmetricRejections(0),
+          totalLatencyMs(0.0), minLatencyMs(1e9), maxLatencyMs(0.0),
           zcdiBeaconBytes(0), macOverheadBytes(0), retransmissionBytes(0),
           hmacBytes(0), zcElectionBytes(0), discoveryBytes(0),
           olsrBytes(0), totalControlBytes(0),

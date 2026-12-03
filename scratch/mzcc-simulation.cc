@@ -480,6 +480,9 @@ void WriteHeader(std::ofstream& csv) {
         << "packetResponses,packetTimeouts,meanResponseRttMs,"
         << "meanDecisionLatencyMs,meanGraceWaitMs,meanPostDispatchMs,"
         << "decisionLatencySamples,graceWaitSamples,postDispatchSamples,"
+        << "meanTargetedResponseRttMs,meanFallbackCacheResponseRttMs,meanOriginResponseRttMs,"
+        << "targetedResponseSamples,fallbackCacheResponseSamples,originResponseSamples,"
+        << "candidateExpiredRejections,candidateNonSymmetricRejections,"
         << "dzarTargetedRequests,dzarFallbacks,dzarNoCandidateFallbacks,"
         << "dzarGraceTimeoutFallbacks,dzarTargetedResponses,"
         << "nativeZcdiEnabled,nativeZcdiReceived,"
@@ -504,6 +507,9 @@ void WriteResults(std::ofstream& csv,
     double totalPacketRttMs = 0.0;
     double totalDecisionLatencyMs = 0.0, totalGraceWaitMs = 0.0, totalPostDispatchMs = 0.0;
     uint64_t decisionLatencySamples = 0, graceWaitSamples = 0, postDispatchSamples = 0;
+    double totalTargetedRtt = 0.0, totalFallbackCacheRtt = 0.0, totalOriginRtt = 0.0;
+    uint64_t targetedResponseSamples = 0, fallbackCacheResponseSamples = 0, originResponseSamples = 0;
+    uint64_t candidateExpiredRejections = 0, candidateNonSymmetricRejections = 0;
     uint64_t totalMisses = 0, totalZcElections = 0, totalZcFailures = 0;
     uint64_t totalInjectedFailures = 0;
     double   totalLatencyMs = 0.0;
@@ -542,6 +548,14 @@ void WriteResults(std::ofstream& csv,
         decisionLatencySamples += s.decisionLatencySamples;
         graceWaitSamples += s.graceWaitSamples;
         postDispatchSamples += s.postDispatchSamples;
+        totalTargetedRtt += s.totalTargetedResponseRttMs;
+        totalFallbackCacheRtt += s.totalFallbackCacheResponseRttMs;
+        totalOriginRtt += s.totalOriginResponseRttMs;
+        targetedResponseSamples += s.targetedResponseSamples;
+        fallbackCacheResponseSamples += s.fallbackCacheResponseSamples;
+        originResponseSamples += s.originResponseSamples;
+        candidateExpiredRejections += s.candidateExpiredRejections;
+        candidateNonSymmetricRejections += s.candidateNonSymmetricRejections;
         totalZcElections  += s.zcElections;
         totalZcFailures   += s.zcFailures;
         totalInjectedFailures += s.zcInjectedFailures;
@@ -577,6 +591,12 @@ void WriteResults(std::ofstream& csv,
         ? totalGraceWaitMs / static_cast<double>(graceWaitSamples) : 0.0;
     double meanPostDispatchMs = postDispatchSamples > 0
         ? totalPostDispatchMs / static_cast<double>(postDispatchSamples) : 0.0;
+    double meanTargetedResponseRttMs = targetedResponseSamples > 0
+        ? totalTargetedRtt / static_cast<double>(targetedResponseSamples) : 0.0;
+    double meanFallbackCacheResponseRttMs = fallbackCacheResponseSamples > 0
+        ? totalFallbackCacheRtt / static_cast<double>(fallbackCacheResponseSamples) : 0.0;
+    double meanOriginResponseRttMs = originResponseSamples > 0
+        ? totalOriginRtt / static_cast<double>(originResponseSamples) : 0.0;
 
     double stdLat = 0.0;
     if (allLatencies.size() > 1) {
@@ -616,7 +636,11 @@ void WriteResults(std::ofstream& csv,
         << meanResponseRttMs << "," << meanDecisionLatencyMs << ","
         << meanGraceWaitMs << "," << meanPostDispatchMs << ","
         << decisionLatencySamples << "," << graceWaitSamples << ","
-        << postDispatchSamples << "," << totalDzarTargetedRequests << ","
+        << postDispatchSamples << "," << meanTargetedResponseRttMs << ","
+        << meanFallbackCacheResponseRttMs << "," << meanOriginResponseRttMs << ","
+        << targetedResponseSamples << "," << fallbackCacheResponseSamples << ","
+        << originResponseSamples << "," << candidateExpiredRejections << ","
+        << candidateNonSymmetricRejections << "," << totalDzarTargetedRequests << ","
         << totalDzarFallbacks << "," << totalDzarNoCandidateFallbacks << ","
         << totalDzarGraceTimeoutFallbacks << "," << totalDzarTargetedResponses << ","
         << (p.nativeZcdi ? 1 : 0)
