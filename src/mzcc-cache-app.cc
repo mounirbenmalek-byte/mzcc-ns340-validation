@@ -842,23 +842,44 @@ double MzccCacheApp::ComputeZcdiStaleness(void) const {
 std::vector<std::tuple<uint32_t,uint32_t,uint32_t>>
 MzccCacheApp::GetTopKZcdi(void) const {
     std::vector<std::tuple<uint32_t,uint32_t,uint32_t>> entries;
-    entries.reserve(m_zcdiTable.size());
+    entries.reserve(m_zcdiTable.size() + m_cacheList.size());
     for (const auto& kv : m_zcdiTable) {
         entries.emplace_back(kv.first, kv.second.first, kv.second.second);
     }
+
+    // A cache holder must advertise possession even when it has no local
+    // request-history row for that object. Demand count and holder existence
+    // are separate facts: count==0 must not hide a valid local replica.
+    for (const auto& cached : m_cacheList) {
+        auto it = std::find_if(entries.begin(), entries.end(),
+            [&cached](const auto& item) { return std::get<0>(item) == cached.objectId; });
+        if (it == entries.end()) {
+            entries.emplace_back(cached.objectId, m_nodeIndex, 0);
+        } else {
+            std::get<1>(*it) = m_nodeIndex;
+        }
+    }
+
     if (m_policy == POLICY_MZCC_1H || m_policy == POLICY_MZCC_DZAR || m_noZC) {
-        // In distributed mode rank a node's local Top-K by request frequency
-        // during W; the wire count remains a distinct-requester indicator.
+        // Rank the local advertised Top-K by recent local demand first, then
+        // cache access recency/count. Holder existence remains independent of
+        // the distinct-requester field carried on the wire.
         std::map<uint32_t, uint32_t> localFrequency;
+        std::map<uint32_t, uint32_t> localAccessCount;
         const double cutoff = Simulator::Now().GetSeconds() - m_W;
         for (const auto& rec : m_requestWindow)
             if (rec.nodeId == m_nodeIndex && rec.timestamp >= cutoff)
                 ++localFrequency[rec.objectId];
+        for (const auto& cached : m_cacheList)
+            localAccessCount[cached.objectId] = cached.accessCount;
         std::sort(entries.begin(), entries.end(),
-            [&localFrequency](const auto& a, const auto& b) {
+            [&localFrequency, &localAccessCount](const auto& a, const auto& b) {
                 const uint32_t fa = localFrequency[std::get<0>(a)];
                 const uint32_t fb = localFrequency[std::get<0>(b)];
-                return fa != fb ? fa > fb : std::get<0>(a) < std::get<0>(b);
+                if (fa != fb) return fa > fb;
+                const uint32_t aa = localAccessCount[std::get<0>(a)];
+                const uint32_t ab = localAccessCount[std::get<0>(b)];
+                return aa != ab ? aa > ab : std::get<0>(a) < std::get<0>(b);
             });
     } else {
         std::sort(entries.begin(), entries.end(),
@@ -966,7 +987,7 @@ void MzccCacheApp::ReceiveNativeZcdi() {
                     const uint32_t object = std::get<0>(entry);
                     const uint32_t holder = std::get<1>(entry);
                     if (object > 0 && object <= m_catalogSize &&
-                        holder == decoded.senderId && std::get<2>(entry) > 0) {
+                        holder == decoded.senderId) {
                         m_holderCandidates[object][decoded.senderId] =
                             HolderCandidate{decoded.senderId, senderAddress,
                                             stamp->second.GetSeconds()};
