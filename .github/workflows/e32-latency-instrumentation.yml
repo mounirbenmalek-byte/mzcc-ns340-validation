@@ -62,10 +62,12 @@ jobs:
 
       - name: Verify latency instrumentation columns
         if: always()
+        env:
+          OUT: ${{ runner.temp }}/e32_latency_instrumented
         run: |
           python3 - <<'PY'
-          import csv, glob, sys
-          files=glob.glob("/tmp/**/e32_latency_instrumented/*.csv", recursive=True)
+          import csv, glob, os, sys
+          files=glob.glob(os.path.join(os.environ["OUT"],"*.csv"))
           required={"meanDecisionLatencyMs","meanGraceWaitMs","meanPostDispatchMs",
                     "decisionLatencySamples","graceWaitSamples","postDispatchSamples"}
           if not files:
