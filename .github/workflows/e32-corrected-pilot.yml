@@ -1,0 +1,69 @@
+name: E32 corrected single-seed pilot
+
+on:
+  push:
+    branches:
+      - fix/e32-holder-advertisement
+    paths:
+      - "src/mzcc-cache-app.cc"
+      - ".github/workflows/e32-corrected-pilot.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e32-corrected-pilot
+  cancel-in-progress: true
+
+jobs:
+  e32-corrected-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout corrected MZCC snapshot
+        uses: actions/checkout@v4
+
+      - name: Install ns-3.40 build prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build git python3 python3-dev pkg-config
+
+      - name: Fetch pristine ns-3.40
+        run: |
+          git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git "$RUNNER_TEMP/ns-3.40"
+          git -C "$RUNNER_TEMP/ns-3.40" rev-parse HEAD | tee "$RUNNER_TEMP/ns340_commit.txt"
+
+      - name: Apply native OLSR HELLO/ZCDI extension
+        run: |
+          python3 scripts/patch_ns340_olsr_zcdi.py "$RUNNER_TEMP/ns-3.40"
+          bash scripts/stage_ns340.sh "$RUNNER_TEMP/ns-3.40"
+          cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
+
+      - name: Configure and compile
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 configure --disable-examples --disable-tests
+          ./ns3 build -j 2
+
+      - name: Verify native HELLO/ZCDI serialization
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: ./ns3 run mzcc-hello-smoke
+
+      - name: Run one matched E32 pilot with corrected MZCC
+        working-directory: ${{ runner.temp }}/ns-3.40
+        env:
+          PILOT_SEED: "1"
+        run: |
+          set -euxo pipefail
+          ./ns3 run "mzcc --experiment=E32 --seed=$PILOT_SEED --mobility=S1 --packetMode=1 --nativeZcdi=1 --simTime=90 --warmup=60 --outputDir=$RUNNER_TEMP/e32_corrected_results"
+
+      - name: Upload corrected pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e32-corrected-single-seed-pilot-1
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/ns340_commit.txt
+            ${{ runner.temp }}/e32_corrected_results/**
