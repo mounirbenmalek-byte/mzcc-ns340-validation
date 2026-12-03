@@ -48,7 +48,7 @@ def main():
     for v in VARIANTS:
         for seed in SEEDS:
             if v == "ADAPT":
-                path = a.root/"ADAPT"/f"E34_seed{seed}_S1_MZCC_DZAR_packet.csv"
+                path = a.root/"ADAPT"/f"E34_seed{seed}_S1_MZCC_LRU_packet.csv"
             else:
                 grace = v[1:]
                 path = a.root/v/f"E32_seed{seed}_S1_MZCC_LRU_packet.csv"
