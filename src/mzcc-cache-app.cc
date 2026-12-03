@@ -1485,7 +1485,7 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
                      << "," << m_zoneId << ",2";
             SendMessage(m_sendSocket, best->address, MZCC_PORT,
                         MSG_CONTENT_REQUEST, targeted.str());
-            Simulator::Schedule(MilliSeconds(350),
+            Simulator::Schedule(MilliSeconds(m_dzarGraceMs),
                 &MzccCacheApp::StartDiscoveryFallback, this, requestId, false);
         } else {
             if (m_collectingStats) {
