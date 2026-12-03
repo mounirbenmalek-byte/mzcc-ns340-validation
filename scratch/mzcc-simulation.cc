@@ -85,6 +85,7 @@ struct SimParams {
     bool        nativeZcdi;      // actual ZCDI extension in modified OLSR HELLO
     bool        linkAwareDzar = false; // E32: require current symmetric OLSR neighbor for targeted lookup
     uint32_t    dzarGraceMs = 350; // E33: targeted-response grace period before discovery fallback
+    bool        adaptiveDzarGrace = false; // E34: local EWMA-based grace adaptation
 
     // MZCC parameters
     uint32_t    adaptiveDegree = 0;
@@ -307,6 +308,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetNativeHelloZcdi(p.nativeZcdi);
         app->SetLinkAwareDzar(p.linkAwareDzar);
         app->SetDzarGraceMs(p.dzarGraceMs);
+        app->SetAdaptiveDzarGrace(p.adaptiveDzarGrace);
         if (p.nativeZcdi) {
             Ptr<Ipv4> ipv4 = nodes.Get(i)->GetObject<Ipv4>();
             Ptr<Ipv4ListRouting> list = DynamicCast<Ipv4ListRouting>(ipv4->GetRoutingProtocol());
@@ -1180,6 +1182,7 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("nativeZcdi", "Carry binary ZCDI in patched OLSR HELLO (0 or 1)", p.nativeZcdi);
     cmd.AddValue("linkAwareDzar", "Require current symmetric OLSR neighbor for DZAR target selection (0 or 1)", p.linkAwareDzar);
     cmd.AddValue("dzarGraceMs", "DZAR targeted-response grace period before discovery fallback (ms; 50..1000)", p.dzarGraceMs);
+    cmd.AddValue("adaptiveDzarGrace", "Use local EWMA-based adaptive DZAR grace (0 or 1)", p.adaptiveDzarGrace);
     cmd.AddValue("catalogSize", "Content catalog size", p.catalogSize);
     cmd.AddValue("cacheSize",   "Cache size per node", p.cacheSize);
     cmd.AddValue("zcFailure",   "ZC failure time (s), -1=none", p.zcFailureTime);
