@@ -193,6 +193,20 @@ struct MzccStats {
     uint64_t evictionMinZoneTies = 0;
     uint64_t nativeZcdiReceived; // fresh native HELLO reports decoded after warmup
     double totalPacketRttMs;   // successful packet transactions only
+    double totalDecisionLatencyMs; // request arrival to local targeted/fallback decision
+    double totalGraceWaitMs;       // targeted request to grace-timeout fallback
+    double totalPostDispatchMs;    // dispatch (targeted/fallback) to complete response
+    uint64_t decisionLatencySamples;
+    uint64_t graceWaitSamples;
+    uint64_t postDispatchSamples;
+    double totalTargetedResponseRttMs;
+    double totalFallbackCacheResponseRttMs;
+    double totalOriginResponseRttMs;
+    uint64_t targetedResponseSamples;
+    uint64_t fallbackCacheResponseSamples;
+    uint64_t originResponseSamples;
+    uint64_t candidateExpiredRejections;
+    uint64_t candidateNonSymmetricRejections;
 
     // Latency (milliseconds)
     double   totalLatencyMs;
@@ -231,6 +245,13 @@ struct MzccStats {
           packetTimeouts(0), dzarTargetedRequests(0), dzarFallbacks(0),
           dzarNoCandidateFallbacks(0), dzarGraceTimeoutFallbacks(0),
           dzarTargetedResponses(0), nativeZcdiReceived(0), totalPacketRttMs(0.0),
+          totalDecisionLatencyMs(0.0), totalGraceWaitMs(0.0),
+          totalPostDispatchMs(0.0), decisionLatencySamples(0),
+          graceWaitSamples(0), postDispatchSamples(0),
+          totalTargetedResponseRttMs(0.0), totalFallbackCacheResponseRttMs(0.0),
+          totalOriginResponseRttMs(0.0), targetedResponseSamples(0),
+          fallbackCacheResponseSamples(0), originResponseSamples(0),
+          candidateExpiredRejections(0), candidateNonSymmetricRejections(0),
           totalLatencyMs(0.0), minLatencyMs(1e9), maxLatencyMs(0.0),
           zcdiBeaconBytes(0), macOverheadBytes(0), retransmissionBytes(0),
           hmacBytes(0), zcElectionBytes(0), discoveryBytes(0),
@@ -583,6 +604,8 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        Time dispatchStartedAt;
+        Time fallbackStartedAt;
         // Track each responder separately: never combine incomplete objects.
         std::map<std::pair<Ipv4Address, uint32_t>, std::set<uint32_t>> segments;
     };
