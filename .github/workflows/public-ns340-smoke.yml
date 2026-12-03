@@ -1,0 +1,67 @@
+name: Public NS-3.40 bounded validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-ns340-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codec-and-hello-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout curated snapshot
+        uses: actions/checkout@v4
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build git python3 python3-dev pkg-config
+      - name: Run standalone ZCDI codec tests
+        run: |
+          set -euxo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic src/mzcc-zcdi-codec.cc tests/test-zcdi-codec.cc -o /tmp/test-zcdi-codec
+          /tmp/test-zcdi-codec
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic src/mzcc-zcdi-codec.cc tests/test-zcdi-codec-properties.cc -o /tmp/test-zcdi-properties
+          /tmp/test-zcdi-properties
+      - name: Validate patcher and staging script syntax
+        run: |
+          set -euxo pipefail
+          python3 -m py_compile scripts/patch_ns340_olsr_zcdi.py
+          bash -n scripts/stage_ns340.sh
+      - name: Fetch ns-3.40
+        run: |
+          git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git "$RUNNER_TEMP/ns-3.40"
+          git -C "$RUNNER_TEMP/ns-3.40" rev-parse HEAD | tee "$RUNNER_TEMP/ns340_commit.txt"
+      - name: Apply HELLO/ZCDI patch and stage MZCC
+        run: |
+          python3 scripts/patch_ns340_olsr_zcdi.py "$RUNNER_TEMP/ns-3.40"
+          bash scripts/stage_ns340.sh "$RUNNER_TEMP/ns-3.40"
+          cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
+      - name: Configure and compile ns-3.40 plus MZCC
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -o pipefail
+          ./ns3 configure --disable-examples --disable-tests 2>&1 | tee "$RUNNER_TEMP/ns340-configure.log"
+          ./ns3 build -j 2 2>&1 | tee "$RUNNER_TEMP/ns340-build.log"
+      - name: Verify native OLSR HELLO/ZCDI serialization
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: ./ns3 run mzcc-hello-smoke
+      - name: Upload bounded validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-ns340-smoke-evidence
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/ns340_commit.txt
+            ${{ runner.temp }}/ns340-configure.log
+            ${{ runner.temp }}/ns340-build.log
