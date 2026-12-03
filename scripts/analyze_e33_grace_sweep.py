@@ -86,21 +86,24 @@ def main():
         "- Negative RTT and timeout deltas are favorable; response and overhead metrics require joint interpretation.",
         "- 95% paired t-intervals are descriptive for this bounded S1 campaign.",
         "",
-        "| Grace | E2E RTT mean (ms) | Δ vs E21 (ms), 95% CI | Responses mean | Timeouts mean | Overhead mean (B/s/node) | Fallbacks mean |",
-        "|---:|---:|---:|---:|---:|---:|---:|",
+        "| Grace | E2E RTT mean (ms) | Δ vs E21 (95% CI) | Paired Δ vs E32-350 (95% CI) | Responses | Timeouts | Overhead (B/s/node) | Fallbacks |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     summaries = {}
+    reference_350 = {seed: float(data[350][seed]["meanResponseRttMs"]) for seed in SEEDS}
     for g in GRACES:
         rs = [r for r in rows if r["grace_ms"] == g]
         rtt = [r["e32_meanResponseRttMs"] for r in rs]
         delta = [r["delta_meanResponseRttMs"] for r in rs]
         d, lo, hi = stats(delta)
+        delta_350 = [float(data[g][seed]["meanResponseRttMs"]) - reference_350[seed] for seed in SEEDS]
+        d350, lo350, hi350 = stats(delta_350)
         summaries[g] = d
         responses = sum(r["e32_packetResponses"] for r in rs)/len(rs)
         timeouts = sum(r["e32_packetTimeouts"] for r in rs)/len(rs)
         overhead = sum(r["e32_totalOverheadBps"] for r in rs)/len(rs)
         fallbacks = sum(r["e32_dzarFallbacks"] for r in rs)/len(rs)
-        lines.append(f"| {g} | {sum(rtt)/len(rtt):.3f} | {d:.3f} [{lo:.3f}, {hi:.3f}] | {responses:.2f} | {timeouts:.2f} | {overhead:.3f} | {fallbacks:.2f} |")
+        lines.append(f"| {g} | {sum(rtt)/len(rtt):.3f} | {d:.3f} [{lo:.3f}, {hi:.3f}] | {d350:.3f} [{lo350:.3f}, {hi350:.3f}] | {responses:.2f} | {timeouts:.2f} | {overhead:.3f} | {fallbacks:.2f} |")
 
     best = min(GRACES, key=lambda g: sum(r["e32_meanResponseRttMs"] for r in rows if r["grace_ms"] == g)/len(SEEDS))
     lines += [
