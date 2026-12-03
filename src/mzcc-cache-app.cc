@@ -1485,7 +1485,16 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
                      << "," << m_zoneId << ",2";
             SendMessage(m_sendSocket, best->address, MZCC_PORT,
                         MSG_CONTENT_REQUEST, targeted.str());
-            Simulator::Schedule(MilliSeconds(m_dzarGraceMs),
+            uint32_t graceMs = m_dzarGraceMs;
+            if (m_adaptiveDzarGrace) {
+                // E34: derive a bounded local grace period from the node's
+                // EWMA of completed targeted-response RTTs. The 0.30 factor
+                // is anchored to E33's S1 optimum (150 ms / ~500 ms RTT).
+                const double adaptive = 0.30 * m_targetedRttEwmaMs;
+                graceMs = static_cast<uint32_t>(
+                    std::max(100.0, std::min(250.0, adaptive)));
+            }
+            Simulator::Schedule(MilliSeconds(graceMs),
                 &MzccCacheApp::StartDiscoveryFallback, this, requestId, false);
         } else {
             if (m_collectingStats) {
@@ -1732,6 +1741,17 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                     ? (Simulator::Now() - dispatchAt).GetSeconds() * 1000.0 : 0.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
                 const bool originResponse = cacheFlag == 0;
+                if (m_adaptiveDzarGrace && targetedResponse) {
+                    constexpr double ewmaAlpha = 0.20;
+                    if (!m_hasTargetedRttSample) {
+                        m_targetedRttEwmaMs = elapsedMs;
+                        m_hasTargetedRttSample = true;
+                    } else {
+                        m_targetedRttEwmaMs =
+                            ewmaAlpha * elapsedMs +
+                            (1.0 - ewmaAlpha) * m_targetedRttEwmaMs;
+                    }
+                }
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
                 InsertIntoCache(objectId);
