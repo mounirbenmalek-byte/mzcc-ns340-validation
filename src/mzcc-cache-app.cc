@@ -1439,8 +1439,11 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             for (const auto& item : candidates->second) {
                 const auto& candidate = item.second;
                 if (candidate.nodeId == m_nodeIndex ||
-                    candidate.address == Ipv4Address::GetAny() ||
-                    now - candidate.lastSeen > ttl) continue;
+                    candidate.address == Ipv4Address::GetAny()) continue;
+                if (now - candidate.lastSeen > ttl) {
+                    if (m_collectingStats) ++m_stats.candidateExpiredRejections;
+                    continue;
+                }
                 // E32 isolates the link-aware selection hypothesis. A ZCDI
                 // holder is eligible only while OLSR currently reports its
                 // main address as a symmetric one-hop neighbor. No probing,
@@ -1456,7 +1459,10 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
                             }
                         }
                     }
-                    if (!symmetric) continue;
+                    if (!symmetric) {
+                        if (m_collectingStats) ++m_stats.candidateNonSymmetricRejections;
+                        continue;
+                    }
                 }
                 if (!best || candidate.lastSeen > best->lastSeen) best = &candidate;
             }
@@ -1725,6 +1731,7 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const double postDispatchMs = hasDispatch
                     ? (Simulator::Now() - dispatchAt).GetSeconds() * 1000.0 : 0.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
+                const bool originResponse = cacheFlag == 0;
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
                 InsertIntoCache(objectId);
@@ -1733,6 +1740,16 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                     if (m_policy == POLICY_MZCC_DZAR &&
                         targetedResponse)
                         ++m_stats.dzarTargetedResponses;
+                    if (targetedResponse) {
+                        m_stats.totalTargetedResponseRttMs += elapsedMs;
+                        ++m_stats.targetedResponseSamples;
+                    } else if (originResponse) {
+                        m_stats.totalOriginResponseRttMs += elapsedMs;
+                        ++m_stats.originResponseSamples;
+                    } else {
+                        m_stats.totalFallbackCacheResponseRttMs += elapsedMs;
+                        ++m_stats.fallbackCacheResponseSamples;
+                    }
                     m_stats.totalPacketRttMs += elapsedMs;
                     if (hasDispatch) {
                         m_stats.totalPostDispatchMs += postDispatchMs;
