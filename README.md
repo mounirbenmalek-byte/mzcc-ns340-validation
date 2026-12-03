@@ -1,0 +1,62 @@
+# MZCC-TR — NS-3.40 validation snapshot
+
+This repository is a curated public validation snapshot of the MZCC-TR research implementation. The private research repository remains authoritative for project history, internal reports, raw experiment archives, and manuscript drafts.
+
+## Fixed research architecture
+
+MZCC-TR targets a fully distributed MANET caching architecture:
+- No Zone Coordinator, cluster head, elected leader, or central cache authority.
+- Each node independently makes its caching and cooperation decisions.
+- OLSR remains the routing protocol and provides routing and neighbor/link information.
+- HELLO/ZCDI distributes bounded one-hop cache/demand metadata.
+- OLSR MPRs are routing relays only, never cache coordinators.
+
+Research objectives: combine local request popularity with Time Decay and one-hop replica/cache awareness (Replica Rarity), then evaluate precisely defined cache-hit metrics, end-to-end packet latency/RTT, delivery success, control overhead, cache diversity, and robustness under mobility.
+
+## Scope and scientific status
+
+- Simulator: **ns-3.40 only**; routing: OLSR with a research-only HELLO/ZCDI extension.
+- DZAR, DZAR-V2, and E32 are distinct variants and must not be conflated.
+- E32 tests link-aware candidate eligibility using current symmetric OLSR neighbor state before targeted lookup, with Discovery fallback.
+- **E32 has not yet passed a successful compile and simulation in this public snapshot. No latency improvement is claimed.**
+- This code snapshot may still contain legacy coordinator-related implementation symbols. Their presence is not part of the target architecture; coordinator paths must be audited/disabled for acceptance tests before scientific claims.
+- The HELLO/ZCDI extension is research-only and is not interoperable with unmodified OLSR implementations.
+
+## Contents
+
+- `src/`: MZCC application, ZCDI codec, baseline cache helper.
+- `scratch/mzcc-simulation.cc`: ns-3 scratch simulation entry point.
+- `scripts/patch_ns340_olsr_zcdi.py`: applies the research HELLO/ZCDI extension to pristine ns-3.40.
+- `scripts/stage_ns340.sh`: stages the MZCC source bundle into ns-3.40.
+- `tests/`: standalone ZCDI codec tests and HELLO serialization smoke test.
+- `.github/workflows/public-ns340-smoke.yml`: bounded compile/codec/HELLO validation only; no multi-seed research campaign.
+
+## Reproduce bounded validation locally
+
+Requirements: Linux, Git, Python 3, C++17 compiler, CMake, Ninja, and ns-3.40 build prerequisites.
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic src/mzcc-zcdi-codec.cc tests/test-zcdi-codec.cc -o /tmp/test-zcdi-codec
+/tmp/test-zcdi-codec
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic src/mzcc-zcdi-codec.cc tests/test-zcdi-codec-properties.cc -o /tmp/test-zcdi-properties
+/tmp/test-zcdi-properties
+
+git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git ns-3.40
+python3 scripts/patch_ns340_olsr_zcdi.py ns-3.40
+bash scripts/stage_ns340.sh ns-3.40
+cp tests/mzcc-hello-smoke.cc ns-3.40/scratch/mzcc-hello-smoke.cc
+cd ns-3.40
+./ns3 configure --disable-examples --disable-tests
+./ns3 build -j 2
+./ns3 run mzcc-hello-smoke
+```
+
+## Experimental discipline
+
+1. Pass codec and HELLO smoke checks before simulations.
+2. Validate packet delivery and metric instrumentation before multi-seed campaigns.
+3. Use matched seeds, fixed topology/workload parameters, and archived raw outputs.
+4. Report failures and missing evidence; never infer a performance gain from a successful workflow status alone.
+5. Keep the private research repository as the source of truth for historical runs and manuscript evidence.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the fixed architecture and objectives. See [LICENSE](LICENSE) for licensing; ns-3 is separately licensed.
