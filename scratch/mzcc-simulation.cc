@@ -83,7 +83,8 @@ struct SimParams {
     double      objectSizeKB;   // Average content object size (8 KB)
     bool        packetMode;      // explicit UDP content transactions, not oracle
     bool        nativeZcdi;      // actual ZCDI extension in modified OLSR HELLO
-    bool        linkAwareDzar = false; // E22: require current symmetric OLSR neighbor for targeted lookup
+    bool        linkAwareDzar = false; // E32: require current symmetric OLSR neighbor for targeted lookup
+    uint32_t    dzarGraceMs = 350; // E33: targeted-response grace period before discovery fallback
 
     // MZCC parameters
     uint32_t    adaptiveDegree = 0;
@@ -305,6 +306,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetPacketMode(p.packetMode);
         app->SetNativeHelloZcdi(p.nativeZcdi);
         app->SetLinkAwareDzar(p.linkAwareDzar);
+        app->SetDzarGraceMs(p.dzarGraceMs);
         if (p.nativeZcdi) {
             Ptr<Ipv4> ipv4 = nodes.Get(i)->GetObject<Ipv4>();
             Ptr<Ipv4ListRouting> list = DynamicCast<Ipv4ListRouting>(ipv4->GetRoutingProtocol());
@@ -1177,6 +1179,7 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("packetMode", "Use UDP content request/response and RTT (0 or 1)", p.packetMode);
     cmd.AddValue("nativeZcdi", "Carry binary ZCDI in patched OLSR HELLO (0 or 1)", p.nativeZcdi);
     cmd.AddValue("linkAwareDzar", "Require current symmetric OLSR neighbor for DZAR target selection (0 or 1)", p.linkAwareDzar);
+    cmd.AddValue("dzarGraceMs", "DZAR targeted-response grace period before discovery fallback (ms; 50..1000)", p.dzarGraceMs);
     cmd.AddValue("catalogSize", "Content catalog size", p.catalogSize);
     cmd.AddValue("cacheSize",   "Cache size per node", p.cacheSize);
     cmd.AddValue("zcFailure",   "ZC failure time (s), -1=none", p.zcFailureTime);
@@ -1189,6 +1192,7 @@ int main(int argc, char* argv[]) {
         p.cacheSize > p.catalogSize || p.K == 0 || p.simTime <= p.warmupTime ||
         p.requestRate <= 0.0 || p.helloInterval <= 0.0 ||
         p.objectSizeKB < 1.0/1024.0 || p.objectSizeKB > 32.0 || p.segmentBytes > 1200 ||
+        p.dzarGraceMs < 50 || p.dzarGraceMs > 1000 ||
         (p.packetMode && p.nNodes < 2) ||
         (p.nativeZcdi && (p.K > 50 || p.nNodes >= 65535 || p.nZones >= 65535))) {
         std::cerr << "ERROR: invalid simulation parameters" << std::endl;
