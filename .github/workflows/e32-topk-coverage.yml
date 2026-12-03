@@ -1,0 +1,94 @@
+name: E32 Top-K coverage diagnostic
+
+on:
+  push:
+    branches:
+      - experiment/e32-topk-coverage
+    paths:
+      - ".github/workflows/e32-topk-coverage.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e32-topk-coverage
+  cancel-in-progress: true
+
+jobs:
+  e32-topk-sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout fixed DZAR candidate
+        uses: actions/checkout@v4
+
+      - name: Install ns-3.40 build prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build git python3 python3-dev pkg-config
+
+      - name: Fetch pristine ns-3.40
+        run: |
+          git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git "$RUNNER_TEMP/ns-3.40"
+          git -C "$RUNNER_TEMP/ns-3.40" rev-parse HEAD | tee "$RUNNER_TEMP/ns340_commit.txt"
+
+      - name: Apply native OLSR HELLO/ZCDI extension
+        run: |
+          python3 scripts/patch_ns340_olsr_zcdi.py "$RUNNER_TEMP/ns-3.40"
+          bash scripts/stage_ns340.sh "$RUNNER_TEMP/ns-3.40"
+          cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
+
+      - name: Configure and compile once
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 configure --disable-examples --disable-tests
+          ./ns3 build -j 2
+          ./ns3 run mzcc-hello-smoke
+
+      - name: Run matched E32 seed-1 Top-K sweep
+        working-directory: ${{ runner.temp }}/ns-3.40
+        env:
+          PILOT_SEED: "1"
+        run: |
+          set -euxo pipefail
+          [[ "$PILOT_SEED" =~ ^[0-9]+$ ]]
+          for K_VALUE in 5 10 20 50; do
+            OUT="$RUNNER_TEMP/e32_topk_k${K_VALUE}"
+            mkdir -p "$OUT"
+            echo "=== E32 matched diagnostic: seed=$PILOT_SEED K=$K_VALUE ==="
+            ./ns3 run "mzcc --experiment=E32 --seed=$PILOT_SEED --mobility=S1 --packetMode=1 --nativeZcdi=1 --simTime=90 --warmup=60 --K=$K_VALUE --outputDir=$OUT"
+          done
+
+      - name: Build concise comparison table
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import csv, glob, os
+          fields = ["K","totalRequests","packetResponses","packetTimeouts",
+                    "meanResponseRttMs","meanLatencyMs","dzarTargetedRequests",
+                    "dzarFallbacks","dzarNoCandidateFallbacks",
+                    "dzarGraceTimeoutFallbacks","dzarTargetedResponses",
+                    "nativeZcdiReceived"]
+          rows=[]
+          for path in sorted(glob.glob(os.path.join(os.environ["RUNNER_TEMP"],"e32_topk_k*","*.csv"))):
+              with open(path,newline="") as f:
+                  row=next(csv.DictReader(f),None)
+              if row:
+                  rows.append({k:(os.path.basename(os.path.dirname(path)).replace("e32_topk_k","") if k=="K" else row.get(k,"")) for k in fields})
+          out=os.path.join(os.environ["RUNNER_TEMP"],"e32_topk_comparison.csv")
+          with open(out,"w",newline="") as f:
+              w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(rows)
+          print(open(out).read())
+          PY
+
+      - name: Upload Top-K diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e32-topk-coverage-seed1
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/ns340_commit.txt
+            ${{ runner.temp }}/e32_topk_k*/**
+            ${{ runner.temp }}/e32_topk_comparison.csv
