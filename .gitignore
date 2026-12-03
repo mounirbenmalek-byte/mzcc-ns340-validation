@@ -1,0 +1,1 @@
+build/\nns-3.40/\n*.pcap\n*.tr\n*.xml\n*.log\n*.csv\nresults/\nartifacts/\n__pycache__/\n*.py[cod]\n.DS_Store\n
