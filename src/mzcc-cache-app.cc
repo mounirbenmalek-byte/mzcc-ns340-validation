@@ -1412,6 +1412,8 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
     PendingPacketRequest pending;
     pending.objectId = objectId;
     pending.startedAt = Simulator::Now();
+    pending.dispatchStartedAt = Seconds(0);
+    pending.fallbackStartedAt = Seconds(0);
     pending.timeout = Simulator::Schedule(Seconds(2.0),
         &MzccCacheApp::PacketRequestTimeout, this, requestId);
     m_pendingPacketRequests.emplace(requestId, pending);
@@ -1460,7 +1462,13 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             }
         }
         if (best) {
+            if (m_collectingStats) {
+                m_stats.totalDecisionLatencyMs +=
+                    (Simulator::Now() - m_pendingPacketRequests.at(requestId).startedAt).GetSeconds() * 1000.0;
+                ++m_stats.decisionLatencySamples;
+            }
             auto& state = m_pendingPacketRequests.at(requestId);
+            state.dispatchStartedAt = Simulator::Now();
             state.selected = best->address;
             state.targetedAddress = best->address;
             state.acceptedResponders.insert(best->address);
@@ -1474,6 +1482,11 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             Simulator::Schedule(MilliSeconds(350),
                 &MzccCacheApp::StartDiscoveryFallback, this, requestId, false);
         } else {
+            if (m_collectingStats) {
+                m_stats.totalDecisionLatencyMs +=
+                    (Simulator::Now() - m_pendingPacketRequests.at(requestId).startedAt).GetSeconds() * 1000.0;
+                ++m_stats.decisionLatencySamples;
+            }
             StartDiscoveryFallback(requestId, true);
         }
         return;
@@ -1494,6 +1507,12 @@ void MzccCacheApp::StartDiscoveryFallback(uint32_t requestId, bool noCandidate) 
     // fallback starts. The first complete object response wins the request.
     pending.selected = Ipv4Address::GetAny();
     pending.selectionDone = false;
+    pending.fallbackStartedAt = Simulator::Now();
+    if (!noCandidate && m_collectingStats) {
+        m_stats.totalGraceWaitMs +=
+            (pending.fallbackStartedAt - pending.startedAt).GetSeconds() * 1000.0;
+        ++m_stats.graceWaitSamples;
+    }
     pending.offers.clear();
     if (m_collectingStats) {
         ++m_stats.dzarFallbacks;
@@ -1700,6 +1719,11 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 }
                 const double elapsedMs =
                     (Simulator::Now() - pending->second.startedAt).GetSeconds() * 1000.0;
+                const Time dispatchAt = pending->second.fallbackStartedAt.IsZero()
+                    ? pending->second.dispatchStartedAt : pending->second.fallbackStartedAt;
+                const bool hasDispatch = !dispatchAt.IsZero();
+                const double postDispatchMs = hasDispatch
+                    ? (Simulator::Now() - dispatchAt).GetSeconds() * 1000.0 : 0.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
@@ -1710,6 +1734,10 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                         targetedResponse)
                         ++m_stats.dzarTargetedResponses;
                     m_stats.totalPacketRttMs += elapsedMs;
+                    if (hasDispatch) {
+                        m_stats.totalPostDispatchMs += postDispatchMs;
+                        ++m_stats.postDispatchSamples;
+                    }
                     RecordRequest(objectId, cacheFlag == 1, false, elapsedMs);
                 }
             } else if (type == MSG_ZCDI_BEACON && fields.size() >= 3) {

@@ -478,6 +478,8 @@ void WriteHeader(std::ofstream& csv) {
         << "zcElections,zcFailures,recoveryTimeMs,zcdiStaleness,"
         << "totalRequests,zoneHits,cacheMisses,measurementMode,"
         << "packetResponses,packetTimeouts,meanResponseRttMs,"
+        << "meanDecisionLatencyMs,meanGraceWaitMs,meanPostDispatchMs,"
+        << "decisionLatencySamples,graceWaitSamples,postDispatchSamples,"
         << "dzarTargetedRequests,dzarFallbacks,dzarNoCandidateFallbacks,"
         << "dzarGraceTimeoutFallbacks,dzarTargetedResponses,"
         << "nativeZcdiEnabled,nativeZcdiReceived,"
@@ -500,6 +502,8 @@ void WriteResults(std::ofstream& csv,
     uint64_t totalNativeZcdiReceived = 0;
     uint64_t evictions=0, diffLru=0, candidates=0, positive=0, minTies=0;
     double totalPacketRttMs = 0.0;
+    double totalDecisionLatencyMs = 0.0, totalGraceWaitMs = 0.0, totalPostDispatchMs = 0.0;
+    uint64_t decisionLatencySamples = 0, graceWaitSamples = 0, postDispatchSamples = 0;
     uint64_t totalMisses = 0, totalZcElections = 0, totalZcFailures = 0;
     uint64_t totalInjectedFailures = 0;
     double   totalLatencyMs = 0.0;
@@ -532,6 +536,12 @@ void WriteResults(std::ofstream& csv,
         totalDzarGraceTimeoutFallbacks += s.dzarGraceTimeoutFallbacks;
         totalDzarTargetedResponses += s.dzarTargetedResponses;
         totalPacketRttMs     += s.totalPacketRttMs;
+        totalDecisionLatencyMs += s.totalDecisionLatencyMs;
+        totalGraceWaitMs += s.totalGraceWaitMs;
+        totalPostDispatchMs += s.totalPostDispatchMs;
+        decisionLatencySamples += s.decisionLatencySamples;
+        graceWaitSamples += s.graceWaitSamples;
+        postDispatchSamples += s.postDispatchSamples;
         totalZcElections  += s.zcElections;
         totalZcFailures   += s.zcFailures;
         totalInjectedFailures += s.zcInjectedFailures;
@@ -561,6 +571,12 @@ void WriteResults(std::ofstream& csv,
     double avgStaleness = totalStaleness / n;
     double meanResponseRttMs = totalPacketResponses > 0
         ? totalPacketRttMs / static_cast<double>(totalPacketResponses) : 0.0;
+    double meanDecisionLatencyMs = decisionLatencySamples > 0
+        ? totalDecisionLatencyMs / static_cast<double>(decisionLatencySamples) : 0.0;
+    double meanGraceWaitMs = graceWaitSamples > 0
+        ? totalGraceWaitMs / static_cast<double>(graceWaitSamples) : 0.0;
+    double meanPostDispatchMs = postDispatchSamples > 0
+        ? totalPostDispatchMs / static_cast<double>(postDispatchSamples) : 0.0;
 
     double stdLat = 0.0;
     if (allLatencies.size() > 1) {
@@ -597,7 +613,10 @@ void WriteResults(std::ofstream& csv,
         << totalReq << "," << totalZoneHits << "," << totalMisses << ","
         << (p.packetMode ? "udp_packet_rtt" : "synthetic_oracle") << ","
         << totalPacketResponses << "," << totalPacketTimeouts << ","
-        << meanResponseRttMs << "," << totalDzarTargetedRequests << ","
+        << meanResponseRttMs << "," << meanDecisionLatencyMs << ","
+        << meanGraceWaitMs << "," << meanPostDispatchMs << ","
+        << decisionLatencySamples << "," << graceWaitSamples << ","
+        << postDispatchSamples << "," << totalDzarTargetedRequests << ","
         << totalDzarFallbacks << "," << totalDzarNoCandidateFallbacks << ","
         << totalDzarGraceTimeoutFallbacks << "," << totalDzarTargetedResponses << ","
         << (p.nativeZcdi ? 1 : 0)
