@@ -1406,6 +1406,27 @@ int main(int argc, char* argv[]) {
         ApplyMobilityPreset(p);
         RunSimulation(p, csvFile);
     }
+    else if (exp == "E39_TR" || exp == "E39_1H") {
+        NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                        "E39 requires packet mode and native OLSR HELLO/ZCDI");
+        // Matched architecture comparison:
+        // TR is the legacy coordinator-based MZCC_LRU policy;
+        // 1H is the fully distributed MZCC_1H policy.
+        const bool oneHop = (exp == "E39_1H");
+        p.policy = oneHop ? "MZCC_1H" : "MZCC_LRU";
+        p.adaptiveDegree = 0;
+        p.zcdiVariant = 0;
+        p.oneHopLfu = false;
+        p.packetCooperation = true;
+        p.singleResponder = true;
+        p.linkAwareDzar = false;
+        p.adaptiveDzarGrace = false;
+        p.temporalZcdiAggregation = false;
+        p.prioritizeHolderAdvertisements = false;
+        p.experiment = oneHop ? "E39_MZCC_1H" : "E39_MZCC_TR";
+        ApplyMobilityPreset(p);
+        RunSimulation(p, csvFile);
+    }
     else if (exp == "E26") {
         NS_ABORT_MSG_IF(p.zcdiVariant > 3 || !p.nativeZcdi || p.K > 50, "E26 requires native ZCDI, variant 0..3 and K <= 50");
         p.policy = "MZCC_1H";
