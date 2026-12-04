@@ -1,18 +1,7 @@
 name: E40 DZAR symmetric-link filter ablation
 
 on:
-  push:
-    branches:
-      - experiment/e40-dzar-link-filter-ablation
-    paths:
-      - "scripts/patch_ns340_olsr_zcdi.py"
-      - "scripts/analyze_e40_link_filter.py"
-      - "src/**"
-      - "scratch/**"
-      - "tests/**"
-      - "scripts/stage_ns340.sh"
   workflow_dispatch:
-
 permissions:
   contents: read
 
