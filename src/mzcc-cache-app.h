@@ -357,6 +357,7 @@ public:
     void SetLinkAwareDzar(bool enabled)    { m_linkAwareDzar = enabled; }
     void SetDzarGraceMs(uint32_t graceMs)   { m_dzarGraceMs = graceMs; }
     void SetAdaptiveDzarGrace(bool enabled) { m_adaptiveDzarGrace = enabled; }
+    void SetTemporalZcdiAggregation(bool enabled) { m_temporalZcdiAggregation = enabled; }
     void SetPacketMode(bool enabled)       { m_packetMode = enabled; }
     void SetContentOrigin(bool origin)     { m_contentOrigin = origin; }
     void SetObjectBytes(uint32_t bytes)    { m_objectBytes = bytes; }
@@ -537,6 +538,8 @@ private:
     bool         m_adaptiveDzarGrace{false}; // E34: adapt grace from local targeted-response RTT history
     double       m_targetedRttEwmaMs{500.0}; // E34: conservative startup estimate; 0.30 factor yields 150 ms
     bool         m_hasTargetedRttSample{false};
+    bool         m_temporalZcdiAggregation{false}; // E36: process each HELLO update and smooth per-neighbor demand
+
     bool         m_packetMode;       // true: UDP content transactions with measured RTT
     bool         m_contentOrigin;    // origin server (node 0): authoritative catalog
     bool         m_singleResponder = false;
@@ -545,6 +548,8 @@ private:
     bool         m_nativeHelloZcdi; // native HELLO payload instead of separate beacon UDP
     Ptr<olsr::RoutingProtocol> m_olsrRouting;
     std::map<Ipv4Address, Time> m_lastNativeZcdiApplied;
+    std::map<Ipv4Address, uint16_t> m_lastNativeZcdiSequence;
+
     Ipv4Address  m_contentOriginAddress;
 
     // Cache state
