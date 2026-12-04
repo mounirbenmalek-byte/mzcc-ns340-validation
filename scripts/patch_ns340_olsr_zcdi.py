@@ -89,6 +89,7 @@ MessageHeader::Hello::Deserialize""", "olsr-header.cc:serialize")
 "olsr-header.cc:parse")
     files["olsr-header.cc"] = cc
     rh = once(rh, "#include <map>", "#include <deque>\n#include <map>", "olsr-routing-protocol.h:deque include");
+    rh = once(rh, "#include <utility>", "#include <utility>", "olsr-routing-protocol.h:utility include");
     rh = files["olsr-routing-protocol.h"]
     needle = "    RoutingProtocol();\n    ~RoutingProtocol() override;"
     rh = once(rh, needle, needle + """
@@ -101,7 +102,6 @@ MessageHeader::Hello::Deserialize""", "olsr-header.cc:serialize")
     };
     std::vector<MzccZcdiReception> TakeMzccZcdiReceived();
     uint64_t GetMzccZcdiQueueDrops() const;
-    void SetMzccZcdiHelloPayload(const std::vector<uint8_t>& payload);
     void SetMzccZcdiHelloPayload(const std::vector<uint8_t>& payload);
     const std::map<Ipv4Address, std::vector<uint8_t>>& GetMzccZcdiReceived() const;
     const std::map<Ipv4Address, Time>& GetMzccZcdiReceivedAt() const;
