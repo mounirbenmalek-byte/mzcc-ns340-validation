@@ -88,8 +88,8 @@ MessageHeader::Hello::Deserialize""", "olsr-header.cc:serialize")
         NS_ASSERT((lmSize - 4) % IPV4_ADDRESS_SIZE == 0);""",
 "olsr-header.cc:parse")
     files["olsr-header.cc"] = cc
-    rh = once(rh, "#include <map>", "#include <utility>\n#include <deque>\n#include <map>", "olsr-routing-protocol.h:deque/utility includes");
     rh = files["olsr-routing-protocol.h"]
+    rh = once(rh, "#include <map>", "#include <utility>\n#include <deque>\n#include <map>", "olsr-routing-protocol.h:deque/utility includes");
     needle = "    RoutingProtocol();\n    ~RoutingProtocol() override;"
     rh = once(rh, needle, needle + """
     struct MzccZcdiReception
