@@ -78,3 +78,7 @@ The work now proceeds on two parallel workstreams: (A) complete, freeze and docu
 ## Known automation note
 
 A duplicate E40 workflow run (47422415873) was already queued when the analyzer correction triggered a push-based workflow. The E40 workflow has since been changed to manual-only. The duplicate run is not needed for evidence; use the archived and validated run 47406342295 as the authoritative dataset.
+
+### Duplicate E40 workflow run — run 47422415873
+
+- The automatically triggered duplicate E40 workflow has now completed successfully (2026-12-04 21:58 UTC). It is redundant and is not required for the final evidence set. The authoritative E40 analysis remains based on the archived, validated 60-run dataset from run 47406342295 and its corrected analyzer.
