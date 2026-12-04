@@ -1135,6 +1135,7 @@ void RunE36(SimParams p, std::ofstream& csv) {
                     "E36 requires packet mode and native OLSR HELLO/ZCDI");
     p.policy = "MZCC_DZAR";
     p.linkAwareDzar = true;
+    p.zcdiVariant = 2; // expose normalized per-neighbor ZCDI demand scores to both matched modes
     p.alpha = 0.4;
     p.experiment = p.temporalZcdiAggregation
         ? "E36_TEMPORAL_AGGREGATION" : "E36_LATEST_SNAPSHOT_CONTROL";
