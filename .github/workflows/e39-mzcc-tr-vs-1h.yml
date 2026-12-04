@@ -1,4 +1,4 @@
-name: E39 MZCC-TR vs MZCC-1H
+name: E39 MZCC_LRU vs MZCC_1H policy comparison (not architecture comparison)
 
 on:
   workflow_dispatch:
