@@ -40,10 +40,15 @@ def one_csv(root, scenario, mode, seed):
             fail(f"{matches[0]}: {key}={row.get(key)!r}, expected {value!r}")
     if not row.get("experiment", "").startswith(expected["exp_prefix"]):
         fail(f"{matches[0]}: unexpected experiment identity {row.get('experiment')!r}")
-    if abs(float(row["alpha"]) - 0.4) > 1e-9 or abs(float(row["W"]) - 30.0) > 1e-9:
-        fail(f"{matches[0]}: alpha/W mismatch")
-    if mode == "DZAR" and int(row["dzarGraceMs"]) != 150:
-        fail(f"{matches[0]}: expected DZAR grace 150 ms, got {row['dzarGraceMs']}")
+    numeric_checks = {
+        "requestRate": 1.0, "alpha": 0.4, "W": 30.0,
+        "zipfBeta": 0.8, "dzarGraceMs": 150.0,
+    }
+    for key, value in numeric_checks.items():
+        if abs(float(row[key]) - value) > 1e-9:
+            fail(f"{matches[0]}: {key}={row[key]!r}, expected {value}")
+    if int(row["nNodes"]) != 50 or row["mobility"] not in SCENARIOS:
+        fail(f"{matches[0]}: node count or mobility mismatch")
     return row, matches[0]
 
 def mean_ci(values):
