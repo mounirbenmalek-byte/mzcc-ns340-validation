@@ -968,9 +968,8 @@ void MzccCacheApp::ReceiveNativeZcdi() {
         const Time stamp = reception.receivedAt;
         if (now - stamp > Seconds(3.0 * m_helloInterval)) continue;
 
-        const auto applied = m_lastNativeZcdiApplied.find(senderAddress);
-        if (applied != m_lastNativeZcdiApplied.end() && stamp <= applied->second)
-            continue;
+        // Message sequence arithmetic, not receive-time equality, decides
+        // ordering: two valid HELLOs may share the same simulator timestamp.
 
         const auto lastSequence = m_lastNativeZcdiSequence.find(senderAddress);
         if (lastSequence != m_lastNativeZcdiSequence.end()) {
