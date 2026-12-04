@@ -950,21 +950,20 @@ void MzccCacheApp::PublishNativeZcdi() {
 void MzccCacheApp::ReceiveNativeZcdi() {
     if (!m_olsrRouting) return;
 
-    auto receptions = m_olsrRouting->TakeMzccZcdiReceived();
-    NS_ABORT_MSG_IF(m_temporalZcdiAggregation &&
-                    m_olsrRouting->GetMzccZcdiQueueDrops() != 0,
-                    "E36 invalid: native ZCDI HELLO reception queue overflowed");
-    // Baseline mode deliberately emulates the previous latest-snapshot-only
-    // behavior. E36 mode processes every queued HELLO update in arrival order.
-    if (!m_temporalZcdiAggregation) {
-        std::map<Ipv4Address, olsr::RoutingProtocol::MzccZcdiReception> latest;
-        for (const auto& reception : receptions) {
-            // Queue order is arrival order; the last record per sender is newest
-            // even when multiple events share the same simulator timestamp.
-            latest[reception.originator] = reception;
-        }
-        receptions.clear();
-        for (auto& item : latest) receptions.push_back(std::move(item.second));
+    // E38 uses the native OLSR API's latest snapshot per neighbor.
+    // Temporal queue aggregation is explicitly disabled in this campaign.
+    struct LatestReception {
+        Ipv4Address originator;
+        std::vector<uint8_t> payload;
+        Time receivedAt;
+    };
+    std::vector<LatestReception> receptions;
+    const auto& payloads = m_olsrRouting->GetMzccZcdiReceived();
+    const auto& receivedAt = m_olsrRouting->GetMzccZcdiReceivedAt();
+    for (const auto& item : payloads) {
+        const auto stamp = receivedAt.find(item.first);
+        if (stamp == receivedAt.end()) continue;
+        receptions.push_back({item.first, item.second, stamp->second});
     }
 
     const Time now = Simulator::Now();
@@ -972,17 +971,6 @@ void MzccCacheApp::ReceiveNativeZcdi() {
         const auto& senderAddress = reception.originator;
         const Time stamp = reception.receivedAt;
         if (now - stamp > Seconds(3.0 * m_helloInterval)) continue;
-
-        // Message sequence arithmetic, not receive-time equality, decides
-        // ordering: two valid HELLOs may share the same simulator timestamp.
-
-        const auto lastSequence = m_lastNativeZcdiSequence.find(senderAddress);
-        if (lastSequence != m_lastNativeZcdiSequence.end()) {
-            const uint16_t delta = static_cast<uint16_t>(
-                reception.messageSequence - lastSequence->second);
-            // RFC-style 16-bit serial arithmetic; reject duplicates and old HELLOs.
-            if (delta == 0 || delta >= 0x8000) continue;
-        }
 
         mzcc::ZcdiMessage decoded{};
         if (!mzcc::ZcdiCodec::Decode(
@@ -1064,7 +1052,6 @@ void MzccCacheApp::ReceiveNativeZcdi() {
         }
 
         m_lastNativeZcdiApplied[senderAddress] = stamp;
-        m_lastNativeZcdiSequence[senderAddress] = reception.messageSequence;
     }
 
     const double nowSeconds = now.GetSeconds();
