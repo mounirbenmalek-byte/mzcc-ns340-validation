@@ -65,7 +65,7 @@ def main():
                     rec[metric]=float(row[metric])
                 out.append(rec)
 
-    with (a.output/"e36_temporal_paired.csv").open("w",newline="",encoding="utf-8") as f:
+    with (a.output/"e36b_stress_paired.csv").open("w",newline="",encoding="utf-8") as f:
         w=csv.DictWriter(f,fieldnames=list(out[0]))
         w.writeheader()
         w.writerows(out)
@@ -119,6 +119,27 @@ def main():
 
     lines += [
         "",
+        "## Paired cache-decision diagnostics (TEMPORAL − LATEST)",
+        "",
+        "| Scenario | Evictions delta (95% CI) | Diff-LRU delta | Positive-ZCDI delta | Hit-ratio delta |",
+        "|---|---:|---:|---:|---:|"
+    ]
+    for sc in SCENARIOS:
+        delta=lambda metric: [
+            float(data[sc]["TEMPORAL"][seed][metric]) -
+            float(data[sc]["LATEST"][seed][metric]) for seed in SEEDS
+        ]
+        em,elo,ehi=ci(delta("evictionDecisions"))
+        dl=delta("evictionDiffLru")
+        zp=delta("evictionPositiveZcdi")
+        hr=delta("globalHitRatio")
+        lines.append(
+            f"| {sc} | {em:.2f} [{elo:.2f}, {ehi:.2f}] | "
+            f"{sum(dl)/10:.2f} | {sum(zp)/10:.2f} | {sum(hr)/10:.5f} |"
+        )
+
+    lines += [
+        "",
         "## Decision rules",
         "",
         "- Negative RTT delta favors TEMPORAL.",
@@ -131,7 +152,7 @@ def main():
         "",
         "Analysis fails closed unless all 60 CSVs exist, contain exactly one row, match the requested seed/scenario, and use packet-backed UDP RTT."
     ]
-    (a.output/"e36_temporal_summary.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+    (a.output/"e36b_stress_summary.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
     print("\n".join(lines))
 
 if __name__=="__main__":
