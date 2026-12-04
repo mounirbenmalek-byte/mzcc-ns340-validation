@@ -80,11 +80,8 @@ def main():
         "- Both modes use the same per-scenario DZAR grace policy: fixed 150 ms for S1/S2 and adaptive E34 grace for S3.",
         "- S1/S2/S3 are reported separately; no cross-scenario pooling.",
         "",
-        "| Scenario | Mode | RTT mean (ms) | Responses | Timeouts | Hit ratio | ZCDI staleness | Overhead (B/s/node) |",
-        "",
-        "| Scenario | Mode | Evictions | Diff-LRU | Candidates | Positive ZCDI | Min-zone ties |",
-        "|---|---|---:|---:|---:|---:|---:|",
-        "|---|---|---:|---:|---:|---:|---:|---:|"
+        "| Scenario | Mode | RTT (ms) | Responses | Timeouts | Hit ratio | Staleness | Overhead | Evictions | Diff-LRU | Candidates | Positive ZCDI | Min-zone ties |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
     ]
     for sc in SCENARIOS:
         for mode in MODES:
@@ -94,10 +91,7 @@ def main():
                 f"| {sc} | {mode} | {mean('meanResponseRttMs'):.3f} | "
                 f"{mean('packetResponses'):.2f} | {mean('packetTimeouts'):.2f} | "
                 f"{mean('globalHitRatio'):.4f} | {mean('zcdiStaleness'):.4f} | "
-                f"{mean('totalOverheadBps'):.3f} |"
-            )
-            lines.append(
-                f"| {sc} | {mode} | {mean('evictionDecisions'):.2f} | "
+                f"{mean('totalOverheadBps'):.3f} | {mean('evictionDecisions'):.2f} | "
                 f"{mean('evictionDiffLru'):.2f} | {mean('evictionCandidateCount'):.2f} | "
                 f"{mean('evictionPositiveZcdi'):.2f} | {mean('evictionMinZoneTies'):.2f} |"
             )
