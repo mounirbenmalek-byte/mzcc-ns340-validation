@@ -31,7 +31,7 @@ def one_csv(root, scenario, mode, seed):
         "measurementMode": "udp_packet_rtt", "nativeZcdiEnabled": "1",
         "singleResponder": "1", "packetCooperation": "1",
         "linkAwareDzar": str(expected["link"]), "oneHopLfu": "0",
-        "zcdiVariant": "0", "cacheSize": "10", "requestRate": "1",
+        "zcdiVariant": "0", "cacheSize": "10",
         "catalogSize": "1000", "K": "20", "prioritizeHolderAdvertisements": "0",
         "temporalZcdiAggregation": "0", "adaptiveDzarGrace": "0",
     }
