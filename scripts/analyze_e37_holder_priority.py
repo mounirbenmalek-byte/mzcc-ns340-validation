@@ -12,7 +12,7 @@ METRICS = (
     "meanFallbackCacheResponseRttMs", "meanOriginResponseRttMs",
     "meanGraceWaitMs", "dzarTargetedRequests", "dzarFallbacks",
     "dzarNoCandidateFallbacks", "dzarGraceTimeoutFallbacks",
-    "zcdiStaleness", "cacheSize", "requestRate", "catalogSize", "zipfBeta",
+    "zcdiStaleness", "cacheSize", "requestRate", "catalogSize", "zipfBeta", "K",
     "evictionDecisions", "evictionDiffLru", "evictionCandidateCount",
     "evictionPositiveZcdi", "evictionMinZoneTies", "prioritizeHolderAdvertisements", "temporalZcdiAggregation"
 )
@@ -28,7 +28,9 @@ def load(path, seed, scenario):
     row = rows[0]
     if int(row["seed"]) != seed or row.get("mobility") != scenario:
         raise ValueError(f"Seed/mobility mismatch in {path}")
-    if int(row["cacheSize"]) != 10 or abs(float(row["requestRate"])-1.0) > 1e-9 or int(row["catalogSize"]) != 1000:
+    if (int(row["cacheSize"]) != 10 or int(row["K"]) != 20
+            or abs(float(row["requestRate"])-1.0) > 1e-9
+            or int(row["catalogSize"]) != 1000):
         raise ValueError(f"Unexpected E37 stress parameters in {path}")
     if row.get("measurementMode") != "udp_packet_rtt":
         raise ValueError(f"Non packet-backed RTT measurement in {path}")
@@ -87,7 +89,7 @@ def main():
         w.writerows(out)
 
     lines=[
-        "# E37 — ZCDI temporal receiver aggregation under cache pressure",
+        "# E37 — Local-holder advertisement priority under cache pressure",
         "",
         "- NS-3.40; 50 nodes; seeds 1–10; native OLSR HELLO/ZCDI; packet-backed UDP RTT; catalog=1000; cache=10; requestRate=1.0 req/s/node.",
         "- BASELINE reproduces the current demand/access-ranked Top-K advertisement.",
@@ -121,8 +123,8 @@ def main():
     ]
     for sc in SCENARIOS:
         delta=lambda metric: [
-            float(data[sc]["TEMPORAL"][seed][metric])-
-            float(data[sc]["LATEST"][seed][metric]) for seed in SEEDS
+            float(data[sc]["HOLDER_PRIORITY"][seed][metric])-
+            float(data[sc]["BASELINE"][seed][metric]) for seed in SEEDS
         ]
         m,lo,hi=ci(delta("meanResponseRttMs"))
         dr=delta("packetResponses")
@@ -142,8 +144,8 @@ def main():
     ]
     for sc in SCENARIOS:
         delta=lambda metric: [
-            float(data[sc]["TEMPORAL"][seed][metric]) -
-            float(data[sc]["LATEST"][seed][metric]) for seed in SEEDS
+            float(data[sc]["HOLDER_PRIORITY"][seed][metric]) -
+            float(data[sc]["BASELINE"][seed][metric]) for seed in SEEDS
         ]
         em,elo,ehi=ci(delta("evictionDecisions"))
         dl=delta("evictionDiffLru")
@@ -160,9 +162,9 @@ def main():
         "",
         "- Negative RTT delta favors HOLDER_PRIORITY.",
         "- Predeclared RTT non-inferiority margin: +10 ms; assess each mobility scenario independently.",
-        "- Promote temporal aggregation only if its paired RTT interval supports superiority or non-inferiority, with no material regression in completed responses, timeouts, or overhead.",
+        "- Promote holder-priority only if its paired RTT interval supports superiority or non-inferiority, with no material regression in completed responses, timeouts, or overhead.",
         "- A lower mean alone is insufficient; inspect paired confidence intervals and all guardrails.",
-        "- If the temporal mode fails in a scenario, retain LATEST for that scenario and inspect queue overflow, freshness, and mobility-induced update bursts.",
+        "- If holder-priority fails in a scenario, retain the baseline Top-K ordering for that scenario and inspect candidate coverage and control overhead.",
         "",
         "## Integrity",
         "",
