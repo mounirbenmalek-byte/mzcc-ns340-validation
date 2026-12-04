@@ -63,6 +63,10 @@ Report E36 and E37 as negative/neutral ablations, E38 as scenario-dependent evid
 
 Do not claim that the complete MZCC-1H architecture outperforms MZCC-TR unless a valid direct matched baseline dataset already exists. E39 is not such a dataset.
 
+## Parallel execution decision — current version + comparative study
+
+The work now proceeds on two parallel workstreams: (A) complete, freeze and document the current MZCC version; (B) conduct a literature-based comparison of distributed cooperative-caching protocols. Workstream B does not block Workstream A. The initial comparison is documentary and analytical; no new simulation campaign is authorized automatically. The protocol list, classification rules, comparison dimensions, and stop rule are defined in [COMPARATIVE_STUDY_PLAN.md](COMPARATIVE_STUDY_PLAN.md).
+
 ## Remaining finalization tasks — no new simulation campaign
 
 1. Freeze the selected implementation/configuration and tag the exact source commit plus NS-3.40 upstream commit.
