@@ -946,6 +946,9 @@ void MzccCacheApp::ReceiveNativeZcdi() {
     if (!m_olsrRouting) return;
 
     auto receptions = m_olsrRouting->TakeMzccZcdiReceived();
+    NS_ABORT_MSG_IF(m_temporalZcdiAggregation &&
+                    m_olsrRouting->GetMzccZcdiQueueDrops() != 0,
+                    "E36 invalid: native ZCDI HELLO reception queue overflowed");
     // Baseline mode deliberately emulates the previous latest-snapshot-only
     // behavior. E36 mode processes every queued HELLO update in arrival order.
     if (!m_temporalZcdiAggregation) {
