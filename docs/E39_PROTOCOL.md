@@ -1,51 +1,27 @@
-# E39 protocol — MZCC-TR vs MZCC-1H
+# E39 — Status correction and scope
 
-## Objective
+## Important correction
 
-Test whether the fully distributed one-hop MZCC architecture improves end-to-end service performance over the legacy coordinator-based MZCC architecture under matched NS-3.40 packet-level conditions.
+The earlier draft of this protocol incorrectly described MZCC-TR as a coordinator-based architecture. That description is not supported by the project's fixed architecture. The project definition is fully distributed: no Zone Coordinator, elected leader, cluster head, or central cache authority. OLSR MPRs are routing relays only.
 
-## Operational definitions
+Therefore, E39 as currently coded is **not** a valid comparison of a coordinator-based MZCC-TR architecture against MZCC-1H.
 
-- **MZCC-TR:** legacy coordinator-based MZCC represented by `POLICY_MZCC_LRU`. Each zone elects a coordinator; the coordinator aggregates zone demand/holder information.
-- **MZCC-1H:** fully distributed `POLICY_MZCC_1H`. Nodes advertise local Top-K ZCDI through native OLSR HELLO; no zone coordinator is elected for this policy.
+## What the existing E39 code actually compares
 
-The comparison does not modify the private historical MZCC-TR repository. The public validation branch contains the controlled NS-3.40 experiment harness only.
+- `E39_TR` selects the `MZCC_LRU` cache policy.
+- `E39_1H` selects the `MZCC_1H` cache policy.
+- The current harness runs both with native OLSR HELLO/ZCDI and packet-backed UDP measurement.
 
-## Matched design
+This is a cache-policy / implementation-mode comparison inside the public validation snapshot. It must not be described as a comparison between centralized and distributed architectures, nor used to claim that MZCC-1H removes a coordinator from MZCC-TR.
 
-- NS-3.40 only; pristine upstream checkout plus the repository's pinned OLSR HELLO/ZCDI patch.
-- 50 nodes; S1/S2/S3 mobility presets.
-- 10 paired seeds per mobility scenario (seeds 1–10).
-- 180 s simulation, 60 s warm-up.
-- Cache capacity 10; catalogue 1,000; object size 8 KiB.
-- Request rate 1.0 request/s/node; Zipf beta 0.8.
-- Top-K 20; alpha 0.4; sliding window W=30 s; theta=0.1.
-- Native OLSR HELLO/ZCDI enabled; packet-backed UDP request/response measurement.
-- Packet cooperation and single-responder selection enabled for both modes.
-- DZAR, one-hop LFU, temporal ZCDI aggregation, adaptive grace and holder-priority disabled.
+## Execution status and decision
 
-Total: 3 mobility scenarios × 10 seeds × 2 architectures = 60 simulations.
+No E39 campaign has been run. In accordance with the project's closure decision, the E39 workflow remains manual and is **not authorized to launch** as part of routine finalization.
 
-## Primary and secondary outcomes
+Use the already completed E32/E38/E40 evidence for the claims those experiments actually support. If the manuscript requires a direct baseline comparison, report the absence of a completed matched E39 campaign as a limitation rather than inventing or extrapolating results.
 
-Primary:
-- Mean packet-backed UDP response RTT.
-- Packet responses and packet timeouts.
+## Fixed architecture reminder
 
-Secondary:
-- Global and zone hit ratios.
-- Control overhead (including OLSR/ZCDI control cost).
-- ZCDI staleness.
-- Targeted, fallback-cache and origin response-path RTTs.
+MZCC-TR is fully distributed. Each node makes local caching and cooperation decisions. OLSR performs routing and neighbor/link discovery; HELLO/ZCDI distributes bounded one-hop metadata. There is no cache coordinator.
 
-## Statistical method
-
-For each scenario, pair MZCC-TR and MZCC-1H by identical seed. Report mean paired difference and two-sided 95% Student-t confidence interval (df=9). Do not pool mobility scenarios to hide scenario-specific regressions. Report all three scenarios separately.
-
-## Validity gates
-
-The analyzer requires exactly 60 unique summary CSV rows and 60 FlowMonitor XML traces, and checks the policy identity, experiment identity, seed, mobility and fixed parameters in every row. Any mismatch or missing trace invalidates the campaign; no partial dataset is accepted as a complete E39 result.
-
-## Interpretation
-
-A statistically significant RTT reduction is not sufficient by itself if packet responses decline, timeouts rise, or control overhead materially increases. No winner is declared by the script. Final selection requires reproducible paired evidence and a balanced assessment of latency, delivery, cache effectiveness and overhead.
+NS-3.40 is the sole simulator version for this research.
