@@ -3,7 +3,7 @@ name: E36-B cache-pressure ZCDI temporal aggregation
 on:
   push:
     branches:
-      - experiment/e36b-cache-pressure-aggregation
+      - experiment/e36-zcdi-temporal-aggregation
     paths:
       - ".github/workflows/e36b-cache-pressure.yml"
       - "scripts/patch_ns340_olsr_zcdi.py"
