@@ -94,4 +94,4 @@ jobs:
           path: |
             ${{ runner.temp }}/ns340_commit.txt
             ${{ runner.temp }}/e37-holder-priority/**
-            ${{ runner.temp }}/e36-analysis/**
+            ${{ runner.temp }}/e37-analysis/**
