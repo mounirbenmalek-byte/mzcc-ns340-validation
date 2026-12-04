@@ -873,7 +873,12 @@ MzccCacheApp::GetTopKZcdi(void) const {
         for (const auto& cached : m_cacheList)
             localAccessCount[cached.objectId] = cached.accessCount;
         std::sort(entries.begin(), entries.end(),
-            [&localFrequency, &localAccessCount](const auto& a, const auto& b) {
+            [this, &localFrequency, &localAccessCount](const auto& a, const auto& b) {
+                if (m_prioritizeHolderAdvertisements) {
+                    const bool aLocalHolder = std::get<1>(a) == m_nodeIndex;
+                    const bool bLocalHolder = std::get<1>(b) == m_nodeIndex;
+                    if (aLocalHolder != bLocalHolder) return aLocalHolder;
+                }
                 const uint32_t fa = localFrequency[std::get<0>(a)];
                 const uint32_t fb = localFrequency[std::get<0>(b)];
                 if (fa != fb) return fa > fb;
