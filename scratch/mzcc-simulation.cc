@@ -87,6 +87,7 @@ struct SimParams {
     uint32_t    dzarGraceMs = 350; // E33: targeted-response grace period before discovery fallback
     bool        adaptiveDzarGrace = false; // E34: local EWMA-based grace adaptation
     bool        temporalZcdiAggregation = false; // E36: process queued HELLO snapshots and smooth neighbor demand
+    bool        prioritizeHolderAdvertisements = false; // E37: put locally held objects first in advertised Top-K
 
     // MZCC parameters
     uint32_t    adaptiveDegree = 0;
@@ -311,6 +312,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetDzarGraceMs(p.dzarGraceMs);
         app->SetAdaptiveDzarGrace(p.adaptiveDzarGrace);
         app->SetTemporalZcdiAggregation(p.temporalZcdiAggregation);
+        app->SetPrioritizeHolderAdvertisements(p.prioritizeHolderAdvertisements);
         if (p.nativeZcdi) {
             Ptr<Ipv4> ipv4 = nodes.Get(i)->GetObject<Ipv4>();
             Ptr<Ipv4ListRouting> list = DynamicCast<Ipv4ListRouting>(ipv4->GetRoutingProtocol());
@@ -1174,6 +1176,29 @@ void RunE36B(SimParams p, std::ofstream& csv) {
     RunSimulation(p, csv);
 }
 
+// E37 — Isolate the effect of prioritizing locally held objects in HELLO Top-K.
+void RunE37(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E37 requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.temporalZcdiAggregation = false; // isolate holder-advertisement ordering
+    p.zcdiVariant = 2;
+    p.alpha = 0.4;
+    p.experiment = p.prioritizeHolderAdvertisements
+        ? "E37_HOLDER_PRIORITY" : "E37_BASELINE";
+    ApplyMobilityPreset(p);
+    NS_ABORT_MSG_IF(p.cacheSize > 10 || p.requestRate < 1.0 || p.K < p.cacheSize,
+                    "E37 requires cacheSize<=10, requestRate>=1.0 and K>=cacheSize");
+    NS_LOG_INFO("=== E37 holder-advertisement mode="
+                << (p.prioritizeHolderAdvertisements ? "HOLDER_PRIORITY" : "BASELINE")
+                << " seed=" << p.seed << " mobility=" << p.mobility
+                << " cacheSize=" << p.cacheSize << " K=" << p.K
+                << " requestRate=" << p.requestRate
+                << " adaptiveGrace=" << p.adaptiveDzarGrace << " ===");
+    RunSimulation(p, csv);
+}
+
 // E34 — Adaptive DZAR grace: local EWMA of targeted-response RTT,
 // bounded to 100–250 ms; startup estimate reproduces the E33 150 ms candidate.
 void RunE34(SimParams p, std::ofstream& csv) {
@@ -1248,6 +1273,7 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("dzarGraceMs", "DZAR targeted-response grace period before discovery fallback (ms; 50..1000)", p.dzarGraceMs);
     cmd.AddValue("adaptiveDzarGrace", "Use local EWMA-based adaptive DZAR grace (0 or 1)", p.adaptiveDzarGrace);
     cmd.AddValue("temporalZcdiAggregation", "Process all queued HELLO ZCDI updates with per-neighbor temporal EWMA (0 or 1)", p.temporalZcdiAggregation);
+     cmd.AddValue("prioritizeHolderAdvertisements", "E37: prioritize locally held cache objects in advertised Top-K (0 or 1)", p.prioritizeHolderAdvertisements);
     cmd.AddValue("catalogSize", "Content catalog size", p.catalogSize);
     cmd.AddValue("cacheSize",   "Cache size per node", p.cacheSize);
     cmd.AddValue("zcFailure",   "ZC failure time (s), -1=none", p.zcFailureTime);
@@ -1362,6 +1388,7 @@ int main(int argc, char* argv[]) {
     else if (exp == "E34")      RunE34(p, csvFile);
     else if (exp == "E36")      RunE36(p, csvFile);
     else if (exp == "E36B")     RunE36B(p, csvFile);
+    else if (exp == "E37")      RunE37(p, csvFile);
     else if (exp == "E31") {
         NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi, "E31 requires packet mode and native ZCDI");
         p.policy = "MZCC_1H";
