@@ -842,23 +842,44 @@ double MzccCacheApp::ComputeZcdiStaleness(void) const {
 std::vector<std::tuple<uint32_t,uint32_t,uint32_t>>
 MzccCacheApp::GetTopKZcdi(void) const {
     std::vector<std::tuple<uint32_t,uint32_t,uint32_t>> entries;
-    entries.reserve(m_zcdiTable.size());
+    entries.reserve(m_zcdiTable.size() + m_cacheList.size());
     for (const auto& kv : m_zcdiTable) {
         entries.emplace_back(kv.first, kv.second.first, kv.second.second);
     }
+
+    // A cache holder must advertise possession even when it has no local
+    // request-history row for that object. Demand count and holder existence
+    // are separate facts: count==0 must not hide a valid local replica.
+    for (const auto& cached : m_cacheList) {
+        auto it = std::find_if(entries.begin(), entries.end(),
+            [&cached](const auto& item) { return std::get<0>(item) == cached.objectId; });
+        if (it == entries.end()) {
+            entries.emplace_back(cached.objectId, m_nodeIndex, 0);
+        } else {
+            std::get<1>(*it) = m_nodeIndex;
+        }
+    }
+
     if (m_policy == POLICY_MZCC_1H || m_policy == POLICY_MZCC_DZAR || m_noZC) {
-        // In distributed mode rank a node's local Top-K by request frequency
-        // during W; the wire count remains a distinct-requester indicator.
+        // Rank the local advertised Top-K by recent local demand first, then
+        // cache access recency/count. Holder existence remains independent of
+        // the distinct-requester field carried on the wire.
         std::map<uint32_t, uint32_t> localFrequency;
+        std::map<uint32_t, uint32_t> localAccessCount;
         const double cutoff = Simulator::Now().GetSeconds() - m_W;
         for (const auto& rec : m_requestWindow)
             if (rec.nodeId == m_nodeIndex && rec.timestamp >= cutoff)
                 ++localFrequency[rec.objectId];
+        for (const auto& cached : m_cacheList)
+            localAccessCount[cached.objectId] = cached.accessCount;
         std::sort(entries.begin(), entries.end(),
-            [&localFrequency](const auto& a, const auto& b) {
+            [&localFrequency, &localAccessCount](const auto& a, const auto& b) {
                 const uint32_t fa = localFrequency[std::get<0>(a)];
                 const uint32_t fb = localFrequency[std::get<0>(b)];
-                return fa != fb ? fa > fb : std::get<0>(a) < std::get<0>(b);
+                if (fa != fb) return fa > fb;
+                const uint32_t aa = localAccessCount[std::get<0>(a)];
+                const uint32_t ab = localAccessCount[std::get<0>(b)];
+                return aa != ab ? aa > ab : std::get<0>(a) < std::get<0>(b);
             });
     } else {
         std::sort(entries.begin(), entries.end(),
@@ -923,19 +944,44 @@ void MzccCacheApp::PublishNativeZcdi() {
 
 void MzccCacheApp::ReceiveNativeZcdi() {
     if (!m_olsrRouting) return;
-    const auto& receptions = m_olsrRouting->GetMzccZcdiReceived();
-    const auto& receivedAt = m_olsrRouting->GetMzccZcdiReceivedAt();
+
+    auto receptions = m_olsrRouting->TakeMzccZcdiReceived();
+    NS_ABORT_MSG_IF(m_temporalZcdiAggregation &&
+                    m_olsrRouting->GetMzccZcdiQueueDrops() != 0,
+                    "E36 invalid: native ZCDI HELLO reception queue overflowed");
+    // Baseline mode deliberately emulates the previous latest-snapshot-only
+    // behavior. E36 mode processes every queued HELLO update in arrival order.
+    if (!m_temporalZcdiAggregation) {
+        std::map<Ipv4Address, olsr::RoutingProtocol::MzccZcdiReception> latest;
+        for (const auto& reception : receptions) {
+            // Queue order is arrival order; the last record per sender is newest
+            // even when multiple events share the same simulator timestamp.
+            latest[reception.originator] = reception;
+        }
+        receptions.clear();
+        for (auto& item : latest) receptions.push_back(std::move(item.second));
+    }
+
     const Time now = Simulator::Now();
-    for (const auto& item : receptions) {
-        const auto stamp = receivedAt.find(item.first);
-        if (stamp == receivedAt.end() ||
-            now - stamp->second > Seconds(3.0 * m_helloInterval)) continue;
-        const auto applied = m_lastNativeZcdiApplied.find(item.first);
-        if (applied != m_lastNativeZcdiApplied.end() &&
-            stamp->second <= applied->second) continue;
+    for (const auto& reception : receptions) {
+        const auto& senderAddress = reception.originator;
+        const Time stamp = reception.receivedAt;
+        if (now - stamp > Seconds(3.0 * m_helloInterval)) continue;
+
+        // Message sequence arithmetic, not receive-time equality, decides
+        // ordering: two valid HELLOs may share the same simulator timestamp.
+
+        const auto lastSequence = m_lastNativeZcdiSequence.find(senderAddress);
+        if (lastSequence != m_lastNativeZcdiSequence.end()) {
+            const uint16_t delta = static_cast<uint16_t>(
+                reception.messageSequence - lastSequence->second);
+            // RFC-style 16-bit serial arithmetic; reject duplicates and old HELLOs.
+            if (delta == 0 || delta >= 0x8000) continue;
+        }
+
         mzcc::ZcdiMessage decoded{};
         if (!mzcc::ZcdiCodec::Decode(
-                item.second.data(), item.second.size(), decoded)) continue;
+                reception.payload.data(), reception.payload.size(), decoded)) continue;
         if (decoded.senderId == m_nodeIndex) continue;
 
         std::vector<std::tuple<uint32_t,uint32_t,uint32_t>> tuples;
@@ -948,28 +994,53 @@ void MzccCacheApp::ReceiveNativeZcdi() {
         }
 
         if (m_noZC || m_policy == POLICY_MZCC_1H || m_policy == POLICY_MZCC_DZAR) {
-            // Fully distributed mode: every node stores each neighbor's
-            // local Top-K independently. No ZC aggregation or zone filter.
+            // Every node stores each neighbor's current Top-K independently.
+            // E36 additionally keeps a bounded EWMA of per-neighbor object demand.
             auto& demand = m_neighborDemand[decoded.senderId];
-            demand.clear();
-            if (decoded.flags & 0x02) {
-                for (const auto& entry : decoded.entries)
-                    if (entry.objectId > 0 && entry.objectId <= m_catalogSize)
-                        demand[entry.objectId] = static_cast<double>(entry.score) / 65535.0;
+            if (m_temporalZcdiAggregation) {
+                constexpr double alpha = 0.35;
+                constexpr double retain = 1.0 - alpha;
+                for (auto it = demand.begin(); it != demand.end();) {
+                    it->second *= retain;
+                    if (it->second < 0.001) it = demand.erase(it);
+                    else ++it;
+                }
+                for (const auto& entry : decoded.entries) {
+                    if (entry.objectId == 0 || entry.objectId > m_catalogSize) continue;
+                    const double sample = static_cast<double>(entry.score) / 65535.0;
+                    demand[entry.objectId] += alpha * sample;
+                }
+            } else {
+                demand.clear();
+                if ((decoded.flags & 0x02) || m_zcdiVariant >= 2) {
+                    for (const auto& entry : decoded.entries)
+                        if (entry.objectId > 0 && entry.objectId <= m_catalogSize)
+                            demand[entry.objectId] = static_cast<double>(entry.score) / 65535.0;
+                }
             }
+
             m_neighborTopK[decoded.senderId] = tuples;
-            m_neighborTopKReceivedAt[decoded.senderId] =
-                stamp->second.GetSeconds();
+            m_neighborTopKReceivedAt[decoded.senderId] = stamp.GetSeconds();
+
             if (m_policy == POLICY_MZCC_DZAR) {
-                const Ipv4Address senderAddress = item.first;
+                // A fresh snapshot replaces this sender's previous holder claims;
+                // do not retain candidates omitted from its latest Top-K.
+                for (auto objectIt = m_holderCandidates.begin();
+                     objectIt != m_holderCandidates.end();) {
+                    objectIt->second.erase(decoded.senderId);
+                    if (objectIt->second.empty())
+                        objectIt = m_holderCandidates.erase(objectIt);
+                    else
+                        ++objectIt;
+                }
                 for (const auto& entry : tuples) {
                     const uint32_t object = std::get<0>(entry);
                     const uint32_t holder = std::get<1>(entry);
                     if (object > 0 && object <= m_catalogSize &&
-                        holder == decoded.senderId && std::get<2>(entry) > 0) {
+                        holder == decoded.senderId) {
                         m_holderCandidates[object][decoded.senderId] =
                             HolderCandidate{decoded.senderId, senderAddress,
-                                            stamp->second.GetSeconds()};
+                                            stamp.GetSeconds()};
                     }
                 }
             }
@@ -981,13 +1052,14 @@ void MzccCacheApp::ReceiveNativeZcdi() {
                 zoneTable[std::get<0>(entry)] =
                     std::make_pair(std::get<1>(entry), std::get<2>(entry));
             }
-            m_neighborZoneZcdiAt[decoded.zoneId] = stamp->second.GetSeconds();
+            m_neighborZoneZcdiAt[decoded.zoneId] = stamp.GetSeconds();
             if (m_collectingStats) ++m_stats.nativeZcdiReceived;
         } else if (m_isZC && decoded.zoneId == m_zoneId) {
-            UpdateZcdiFromBeacon(decoded.senderId, tuples,
-                                 stamp->second.GetSeconds());
+            UpdateZcdiFromBeacon(decoded.senderId, tuples, stamp.GetSeconds());
         }
-        m_lastNativeZcdiApplied[item.first] = stamp->second;
+
+        m_lastNativeZcdiApplied[senderAddress] = stamp;
+        m_lastNativeZcdiSequence[senderAddress] = reception.messageSequence;
     }
 
     const double nowSeconds = now.GetSeconds();
@@ -1391,6 +1463,8 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
     PendingPacketRequest pending;
     pending.objectId = objectId;
     pending.startedAt = Simulator::Now();
+    pending.dispatchStartedAt = Seconds(0);
+    pending.fallbackStartedAt = Seconds(0);
     pending.timeout = Simulator::Schedule(Seconds(2.0),
         &MzccCacheApp::PacketRequestTimeout, this, requestId);
     m_pendingPacketRequests.emplace(requestId, pending);
@@ -1416,8 +1490,11 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             for (const auto& item : candidates->second) {
                 const auto& candidate = item.second;
                 if (candidate.nodeId == m_nodeIndex ||
-                    candidate.address == Ipv4Address::GetAny() ||
-                    now - candidate.lastSeen > ttl) continue;
+                    candidate.address == Ipv4Address::GetAny()) continue;
+                if (now - candidate.lastSeen > ttl) {
+                    if (m_collectingStats) ++m_stats.candidateExpiredRejections;
+                    continue;
+                }
                 // E32 isolates the link-aware selection hypothesis. A ZCDI
                 // holder is eligible only while OLSR currently reports its
                 // main address as a symmetric one-hop neighbor. No probing,
@@ -1433,13 +1510,22 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
                             }
                         }
                     }
-                    if (!symmetric) continue;
+                    if (!symmetric) {
+                        if (m_collectingStats) ++m_stats.candidateNonSymmetricRejections;
+                        continue;
+                    }
                 }
                 if (!best || candidate.lastSeen > best->lastSeen) best = &candidate;
             }
         }
         if (best) {
+            if (m_collectingStats) {
+                m_stats.totalDecisionLatencyMs +=
+                    (Simulator::Now() - m_pendingPacketRequests.at(requestId).startedAt).GetSeconds() * 1000.0;
+                ++m_stats.decisionLatencySamples;
+            }
             auto& state = m_pendingPacketRequests.at(requestId);
+            state.dispatchStartedAt = Simulator::Now();
             state.selected = best->address;
             state.targetedAddress = best->address;
             state.acceptedResponders.insert(best->address);
@@ -1450,9 +1536,23 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
                      << "," << m_zoneId << ",2";
             SendMessage(m_sendSocket, best->address, MZCC_PORT,
                         MSG_CONTENT_REQUEST, targeted.str());
-            Simulator::Schedule(MilliSeconds(350),
+            uint32_t graceMs = m_dzarGraceMs;
+            if (m_adaptiveDzarGrace) {
+                // E34: derive a bounded local grace period from the node's
+                // EWMA of completed targeted-response RTTs. The 0.30 factor
+                // is anchored to E33's S1 optimum (150 ms / ~500 ms RTT).
+                const double adaptive = 0.30 * m_targetedRttEwmaMs;
+                graceMs = static_cast<uint32_t>(
+                    std::max(100.0, std::min(250.0, adaptive)));
+            }
+            Simulator::Schedule(MilliSeconds(graceMs),
                 &MzccCacheApp::StartDiscoveryFallback, this, requestId, false);
         } else {
+            if (m_collectingStats) {
+                m_stats.totalDecisionLatencyMs +=
+                    (Simulator::Now() - m_pendingPacketRequests.at(requestId).startedAt).GetSeconds() * 1000.0;
+                ++m_stats.decisionLatencySamples;
+            }
             StartDiscoveryFallback(requestId, true);
         }
         return;
@@ -1473,6 +1573,12 @@ void MzccCacheApp::StartDiscoveryFallback(uint32_t requestId, bool noCandidate) 
     // fallback starts. The first complete object response wins the request.
     pending.selected = Ipv4Address::GetAny();
     pending.selectionDone = false;
+    pending.fallbackStartedAt = Simulator::Now();
+    if (!noCandidate && m_collectingStats) {
+        m_stats.totalGraceWaitMs +=
+            (pending.fallbackStartedAt - pending.startedAt).GetSeconds() * 1000.0;
+        ++m_stats.graceWaitSamples;
+    }
     pending.offers.clear();
     if (m_collectingStats) {
         ++m_stats.dzarFallbacks;
@@ -1679,7 +1785,24 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 }
                 const double elapsedMs =
                     (Simulator::Now() - pending->second.startedAt).GetSeconds() * 1000.0;
+                const Time dispatchAt = pending->second.fallbackStartedAt.IsZero()
+                    ? pending->second.dispatchStartedAt : pending->second.fallbackStartedAt;
+                const bool hasDispatch = !dispatchAt.IsZero();
+                const double postDispatchMs = hasDispatch
+                    ? (Simulator::Now() - dispatchAt).GetSeconds() * 1000.0 : 0.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
+                const bool originResponse = cacheFlag == 0;
+                if (m_adaptiveDzarGrace && targetedResponse) {
+                    constexpr double ewmaAlpha = 0.20;
+                    if (!m_hasTargetedRttSample) {
+                        m_targetedRttEwmaMs = elapsedMs;
+                        m_hasTargetedRttSample = true;
+                    } else {
+                        m_targetedRttEwmaMs =
+                            ewmaAlpha * elapsedMs +
+                            (1.0 - ewmaAlpha) * m_targetedRttEwmaMs;
+                    }
+                }
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
                 InsertIntoCache(objectId);
@@ -1688,7 +1811,21 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                     if (m_policy == POLICY_MZCC_DZAR &&
                         targetedResponse)
                         ++m_stats.dzarTargetedResponses;
+                    if (targetedResponse) {
+                        m_stats.totalTargetedResponseRttMs += elapsedMs;
+                        ++m_stats.targetedResponseSamples;
+                    } else if (originResponse) {
+                        m_stats.totalOriginResponseRttMs += elapsedMs;
+                        ++m_stats.originResponseSamples;
+                    } else {
+                        m_stats.totalFallbackCacheResponseRttMs += elapsedMs;
+                        ++m_stats.fallbackCacheResponseSamples;
+                    }
                     m_stats.totalPacketRttMs += elapsedMs;
+                    if (hasDispatch) {
+                        m_stats.totalPostDispatchMs += postDispatchMs;
+                        ++m_stats.postDispatchSamples;
+                    }
                     RecordRequest(objectId, cacheFlag == 1, false, elapsedMs);
                 }
             } else if (type == MSG_ZCDI_BEACON && fields.size() >= 3) {

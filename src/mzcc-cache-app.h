@@ -193,6 +193,20 @@ struct MzccStats {
     uint64_t evictionMinZoneTies = 0;
     uint64_t nativeZcdiReceived; // fresh native HELLO reports decoded after warmup
     double totalPacketRttMs;   // successful packet transactions only
+    double totalDecisionLatencyMs; // request arrival to local targeted/fallback decision
+    double totalGraceWaitMs;       // targeted request to grace-timeout fallback
+    double totalPostDispatchMs;    // dispatch (targeted/fallback) to complete response
+    uint64_t decisionLatencySamples;
+    uint64_t graceWaitSamples;
+    uint64_t postDispatchSamples;
+    double totalTargetedResponseRttMs;
+    double totalFallbackCacheResponseRttMs;
+    double totalOriginResponseRttMs;
+    uint64_t targetedResponseSamples;
+    uint64_t fallbackCacheResponseSamples;
+    uint64_t originResponseSamples;
+    uint64_t candidateExpiredRejections;
+    uint64_t candidateNonSymmetricRejections;
 
     // Latency (milliseconds)
     double   totalLatencyMs;
@@ -231,6 +245,13 @@ struct MzccStats {
           packetTimeouts(0), dzarTargetedRequests(0), dzarFallbacks(0),
           dzarNoCandidateFallbacks(0), dzarGraceTimeoutFallbacks(0),
           dzarTargetedResponses(0), nativeZcdiReceived(0), totalPacketRttMs(0.0),
+          totalDecisionLatencyMs(0.0), totalGraceWaitMs(0.0),
+          totalPostDispatchMs(0.0), decisionLatencySamples(0),
+          graceWaitSamples(0), postDispatchSamples(0),
+          totalTargetedResponseRttMs(0.0), totalFallbackCacheResponseRttMs(0.0),
+          totalOriginResponseRttMs(0.0), targetedResponseSamples(0),
+          fallbackCacheResponseSamples(0), originResponseSamples(0),
+          candidateExpiredRejections(0), candidateNonSymmetricRejections(0),
           totalLatencyMs(0.0), minLatencyMs(1e9), maxLatencyMs(0.0),
           zcdiBeaconBytes(0), macOverheadBytes(0), retransmissionBytes(0),
           hmacBytes(0), zcElectionBytes(0), discoveryBytes(0),
@@ -334,6 +355,9 @@ public:
     // C4: Enable ZC-free mode (MZCC-1H)
     void SetNoZC(bool noZc)               { m_noZC = noZc; }
     void SetLinkAwareDzar(bool enabled)    { m_linkAwareDzar = enabled; }
+    void SetDzarGraceMs(uint32_t graceMs)   { m_dzarGraceMs = graceMs; }
+    void SetAdaptiveDzarGrace(bool enabled) { m_adaptiveDzarGrace = enabled; }
+    void SetTemporalZcdiAggregation(bool enabled) { m_temporalZcdiAggregation = enabled; }
     void SetPacketMode(bool enabled)       { m_packetMode = enabled; }
     void SetContentOrigin(bool origin)     { m_contentOrigin = origin; }
     void SetObjectBytes(uint32_t bytes)    { m_objectBytes = bytes; }
@@ -510,6 +534,12 @@ private:
     // C4: ZC-free flag (MZCC-1H mode)
     bool         m_noZC;
     bool         m_linkAwareDzar{false}; // E32: require a current symmetric OLSR neighbor before targeted lookup
+    uint32_t     m_dzarGraceMs{350}; // E33: configurable targeted-response grace period in milliseconds
+    bool         m_adaptiveDzarGrace{false}; // E34: adapt grace from local targeted-response RTT history
+    double       m_targetedRttEwmaMs{500.0}; // E34: conservative startup estimate; 0.30 factor yields 150 ms
+    bool         m_hasTargetedRttSample{false};
+    bool         m_temporalZcdiAggregation{false}; // E36: process each HELLO update and smooth per-neighbor demand
+
     bool         m_packetMode;       // true: UDP content transactions with measured RTT
     bool         m_contentOrigin;    // origin server (node 0): authoritative catalog
     bool         m_singleResponder = false;
@@ -518,6 +548,8 @@ private:
     bool         m_nativeHelloZcdi; // native HELLO payload instead of separate beacon UDP
     Ptr<olsr::RoutingProtocol> m_olsrRouting;
     std::map<Ipv4Address, Time> m_lastNativeZcdiApplied;
+    std::map<Ipv4Address, uint16_t> m_lastNativeZcdiSequence;
+
     Ipv4Address  m_contentOriginAddress;
 
     // Cache state
@@ -583,6 +615,8 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        Time dispatchStartedAt;
+        Time fallbackStartedAt;
         // Track each responder separately: never combine incomplete objects.
         std::map<std::pair<Ipv4Address, uint32_t>, std::set<uint32_t>> segments;
     };
