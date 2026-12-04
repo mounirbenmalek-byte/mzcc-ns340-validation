@@ -358,6 +358,7 @@ public:
     void SetDzarGraceMs(uint32_t graceMs)   { m_dzarGraceMs = graceMs; }
     void SetAdaptiveDzarGrace(bool enabled) { m_adaptiveDzarGrace = enabled; }
     void SetTemporalZcdiAggregation(bool enabled) { m_temporalZcdiAggregation = enabled; }
+    void SetPrioritizeHolderAdvertisements(bool enabled) { m_prioritizeHolderAdvertisements = enabled; }
     void SetPacketMode(bool enabled)       { m_packetMode = enabled; }
     void SetContentOrigin(bool origin)     { m_contentOrigin = origin; }
     void SetObjectBytes(uint32_t bytes)    { m_objectBytes = bytes; }
@@ -539,6 +540,7 @@ private:
     double       m_targetedRttEwmaMs{500.0}; // E34: conservative startup estimate; 0.30 factor yields 150 ms
     bool         m_hasTargetedRttSample{false};
     bool         m_temporalZcdiAggregation{false}; // E36: process each HELLO update and smooth per-neighbor demand
+    bool         m_prioritizeHolderAdvertisements{false}; // E37: advertise locally held objects before demand-only entries
 
     bool         m_packetMode;       // true: UDP content transactions with measured RTT
     bool         m_contentOrigin;    // origin server (node 0): authoritative catalog
