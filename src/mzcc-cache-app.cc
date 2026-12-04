@@ -1010,7 +1010,7 @@ void MzccCacheApp::ReceiveNativeZcdi() {
                 }
             } else {
                 demand.clear();
-                if (decoded.flags & 0x02) {
+                if ((decoded.flags & 0x02) || m_zcdiVariant >= 2) {
                     for (const auto& entry : decoded.entries)
                         if (entry.objectId > 0 && entry.objectId <= m_catalogSize)
                             demand[entry.objectId] = static_cast<double>(entry.score) / 65535.0;
