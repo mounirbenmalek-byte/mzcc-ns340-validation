@@ -16,7 +16,7 @@ def fail(message):
 
 def load_one(root, scenario, mode, seed):
     spec = MODES[mode]
-    pattern = os.path.join(root, scenario, mode, f"{spec['experiment']}_seed{seed}_{scenario}_MZCC_LRU_packet.csv")
+    pattern = os.path.join(root, scenario, mode, f"{spec['experiment'].split('_')[0]}_seed{seed}_{scenario}_MZCC_LRU_packet.csv")
     matches = glob.glob(pattern)
     if len(matches) != 1:
         fail(f"expected one CSV for {scenario}/{mode}/seed{seed}, found {len(matches)}")
