@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: e36b-cache-pressure-receiver
+  group: e37-holder-priority
   cancel-in-progress: true
 
 jobs:
@@ -60,7 +60,7 @@ jobs:
           ./ns3 run mzcc-hello-smoke
           ./ns3 build -j 2
 
-      - name: Run matched latest-snapshot and temporal modes (60 simulations)
+      - name: Run matched baseline and holder-priority modes (60 simulations)
         working-directory: ${{ runner.temp }}/ns-3.40
         run: |
           set -euxo pipefail
@@ -79,11 +79,11 @@ jobs:
             done
           done
 
-      - name: Analyze complete paired E36 campaign
+      - name: Analyze complete paired E37 campaign
         if: always()
         run: |
           set -euxo pipefail
-          python3 scripts/analyze_e37_holder_priority.py --root "$RUNNER_TEMP/e37-holder-priority" --output "$RUNNER_TEMP/e36-analysis"
+          python3 scripts/analyze_e37_holder_priority.py --root "$RUNNER_TEMP/e37-holder-priority" --output "$RUNNER_TEMP/e37-analysis"
 
       - name: Upload raw CSV, FlowMonitor traces, build identity and analysis
         if: always()
