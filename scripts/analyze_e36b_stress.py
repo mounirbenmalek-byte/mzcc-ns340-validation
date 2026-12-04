@@ -53,12 +53,23 @@ def main():
     for sc in SCENARIOS:
         for mode in MODES:
             for seed in SEEDS:
-                matches = sorted((a.root/sc/mode).glob(f"E36B_*_seed{seed}_{sc}_MZCC_DZAR_packet.csv"))
+                matches = sorted((a.root/sc/mode).glob(f"E36B_seed{seed}_{sc}_MZCC_LRU_packet.csv"))
                 if len(matches) != 1:
                     raise ValueError(f"Expected exactly one CSV for {sc} {mode} seed {seed}; found {len(matches)}: {matches}")
                 row=load(matches[0],seed,sc)
                 if row.get("policy") != "MZCC_DZAR":
                     raise ValueError(f"Unexpected policy in {matches[0]}: {row.get('policy')}")
+                expected_experiment = (
+                    "E36B_TEMPORAL_AGGREGATION" if mode == "TEMPORAL"
+                    else "E36B_LATEST_SNAPSHOT_CONTROL"
+                )
+                if row.get("experiment") != expected_experiment:
+                    raise ValueError(
+                        f"Mode/experiment mismatch in {matches[0]}: "
+                        f"{row.get('experiment')} != {expected_experiment}"
+                    )
+                if int(row.get("nativeZcdiEnabled", "0")) != 1:
+                    raise ValueError(f"Native ZCDI disabled in {matches[0]}")
                 data[sc][mode][seed]=row
                 rec={"scenario":sc,"mode":mode,"seed":seed}
                 for metric in METRICS:
