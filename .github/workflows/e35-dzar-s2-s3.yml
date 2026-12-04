@@ -46,7 +46,7 @@ jobs:
           cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
 
       - name: Configure, compile and smoke-test
-        working-directory: \${{ runner.temp }}/ns-3.40
+        working-directory: ${{ runner.temp }}/ns-3.40
         run: |
           set -euxo pipefail
           ./ns3 configure --disable-examples --disable-tests
@@ -54,7 +54,7 @@ jobs:
           ./ns3 run mzcc-hello-smoke
 
       - name: Run matched S2/S3 controls and adaptive DZAR (60 simulations)
-        working-directory: \${{ runner.temp }}/ns-3.40
+        working-directory: ${{ runner.temp }}/ns-3.40
         run: |
           set -euxo pipefail
           ROOT="$RUNNER_TEMP/e35-mobility"
@@ -62,7 +62,7 @@ jobs:
             mkdir -p "$ROOT/$mobility/F150" "$ROOT/$mobility/F250" "$ROOT/$mobility/ADAPT"
             for seed in $(seq 1 10); do
               for grace in 150 250; do
-                echo "===== $mobility E32 fixed grace=\${grace}ms seed=$seed ====="
+                echo "===== $mobility E32 fixed grace=${grace}ms seed=$seed ====="
                 ./ns3 run "mzcc --experiment=E32 --seed=$seed --nNodes=50 --mobility=$mobility --simTime=90 --warmup=60 --alpha=0.4 --W=30 --K=20 --theta=0.1 --zipfBeta=0.8 --requestRate=0.5 --objectSizeKB=8 --packetMode=1 --nativeZcdi=1 --dzarGraceMs=$grace --outputDir=$ROOT/$mobility/F$grace"
               done
               echo "===== $mobility E34 adaptive seed=$seed ====="
@@ -83,6 +83,6 @@ jobs:
           name: e35-dzar-mobility-s2-s3-seeds-1-10
           if-no-files-found: warn
           path: |
-            \${{ runner.temp }}/ns340_commit.txt
-            \${{ runner.temp }}/e35-mobility/**
-            \${{ runner.temp }}/e35-analysis/**
+            ${{ runner.temp }}/ns340_commit.txt
+            ${{ runner.temp }}/e35-mobility/**
+            ${{ runner.temp }}/e35-analysis/**
