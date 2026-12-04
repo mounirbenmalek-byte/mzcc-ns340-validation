@@ -31,7 +31,7 @@ No exploratory simulation campaign, new protocol feature, or new optimization br
 | CCD | Alshahrani et al., “Collaborative caching discovery management in mobile ad hoc networks environments”, PeerJ Computer Science 9:e1320, 2023, DOI 10.7717/peerj-cs.1320 | Distributed indexing, query classification, service-provider-guided discovery |
 | ACC for VANETs | “An Adaptive Cooperative Caching Strategy for Vehicular Networks”, IEEE Transactions on Mobile Computing, 2024, DOI 10.1109/TMC.2024.3367543 | Recent adjacent vehicular-network baseline/context; not a direct MANET-equivalent without adaptation |
 
-These are seed references, not a claim that every one is a valid directly comparable distributed baseline. Verify author metadata, algorithm details, routing assumptions, cache policy, mobility model, simulator, and parameter availability from the original full text before including a row as confirmed.
+These are seed references, not a claim that every one is a valid directly comparable distributed baseline. The first-pass evidence matrix is in [COMPARATIVE_PROTOCOL_MATRIX.md](COMPARATIVE_PROTOCOL_MATRIX.md). Important correction: CCD explicitly uses cluster heads to coordinate cross-cluster requests, so it is cluster-based/hybrid rather than a flat no-coordinator design. CLIR (2012) is a particularly close mechanism-level competitor because it piggybacks cache requests in AODV route discovery and maintains TTL-aware redirection metadata. Verify author metadata, algorithm details, routing assumptions, cache policy, mobility model, simulator, and parameter availability from original full texts before treating any protocol as a directly reproducible baseline.
 
 ### Literature matrix (10–15 works)
 
