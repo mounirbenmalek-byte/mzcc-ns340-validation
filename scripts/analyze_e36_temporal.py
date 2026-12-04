@@ -49,7 +49,12 @@ def main():
     for sc in SCENARIOS:
         for mode in MODES:
             for seed in SEEDS:
-                row=load(a.root/sc/mode/f"E36_seed{seed}_{sc}_MZCC_DZAR_packet.csv",seed,sc)
+                matches = sorted((a.root/sc/mode).glob(f"E36_seed{seed}_{sc}_MZCC_*_packet.csv"))
+                if len(matches) != 1:
+                    raise ValueError(f"Expected exactly one CSV for {sc} {mode} seed {seed}; found {len(matches)}: {matches}")
+                row=load(matches[0],seed,sc)
+                if row.get("policy") != "MZCC_DZAR":
+                    raise ValueError(f"Unexpected policy in {matches[0]}: {row.get('policy')}")
                 data[sc][mode][seed]=row
                 rec={"scenario":sc,"mode":mode,"seed":seed}
                 for metric in METRICS:
