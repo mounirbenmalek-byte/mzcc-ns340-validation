@@ -499,7 +499,9 @@ void WriteHeader(std::ofstream& csv) {
         << "cacheSize,requestRate,catalogSize,zipfBeta,"
         << "prioritizeHolderAdvertisements,temporalZcdiAggregation,"
         << "evictionDecisions,evictionDiffLru,evictionCandidateCount,"
-        << "evictionPositiveZcdi,evictionMinZoneTies\n";
+        << "evictionPositiveZcdi,evictionMinZoneTies,"
+        << "singleResponder,packetCooperation,linkAwareDzar,oneHopLfu,"
+        << "zcdiVariant,dzarGraceMs,adaptiveDzarGrace\n";
 }
 
 void WriteResults(std::ofstream& csv,
@@ -666,7 +668,10 @@ void WriteResults(std::ofstream& csv,
         << bps(totalMeasuredUdpControlAppBytes) << ","
         << p.cacheSize << "," << p.requestRate << "," << p.catalogSize << "," << p.zipfBeta << ","
         << (p.prioritizeHolderAdvertisements ? 1 : 0) << "," << (p.temporalZcdiAggregation ? 1 : 0) << ","
-        << evictions << "," << diffLru << "," << candidates << "," << positive << "," << minTies << "\n";
+        << evictions << "," << diffLru << "," << candidates << "," << positive << "," << minTies << ","
+        << (p.singleResponder ? 1 : 0) << "," << (p.packetCooperation ? 1 : 0) << ","
+        << (p.linkAwareDzar ? 1 : 0) << "," << (p.oneHopLfu ? 1 : 0) << ","
+        << p.zcdiVariant << "," << p.dzarGraceMs << "," << (p.adaptiveDzarGrace ? 1 : 0) << "\n";
 
     if (p.experiment.find("E24_") == 0 || p.experiment.find("E26_") == 0 || p.experiment.find("E31_") == 0) {
         std::cout << "[E24_DIAG] " << p.experiment << " seed=" << p.seed
