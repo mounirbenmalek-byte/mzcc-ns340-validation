@@ -34,7 +34,7 @@ The candidate non-symmetric rejection counter is high, but it counts rejected ca
 
 The E37 holder-priority campaign did not show a benefit. Holder-priority increased mean RTT by about 5–13 ms in each scenario, with confidence intervals crossing zero, and slightly reduced the hit ratio. Do not promote holder-priority as a fix based on current evidence.
 
-## Next controlled experiment: E40
+## Follow-up result: E40 completed
 
 E40 isolates the link-aware symmetric-neighbor eligibility gate:
 
@@ -45,4 +45,4 @@ E40 isolates the link-aware symmetric-neighbor eligibility gate:
 - Primary outcomes: packet-backed UDP RTT, responses, timeouts.
 - Diagnostics: targeted response rate, grace fallback rate, expired and non-symmetric candidate rejections.
 
-This experiment determines whether the link-aware candidate filter is excluding useful holders or protecting against stale/unreachable holders. No change to the production candidate-selection logic should be promoted until E40's paired evidence is available.
+E40 is now complete using the archived 60-run dataset. Its results and decision are recorded in [E40_RESULTS.md](E40_RESULTS.md): retain the symmetric-neighbor eligibility filter. No further E40 campaign is required.
