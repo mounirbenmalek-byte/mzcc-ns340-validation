@@ -53,7 +53,7 @@ jobs:
           cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
 
       - name: Configure, compile and run native HELLO smoke test
-        working-directory: \${{ runner.temp }}/ns-3.40
+        working-directory: ${{ runner.temp }}/ns-3.40
         run: |
           set -euxo pipefail
           ./ns3 configure --disable-examples --disable-tests
@@ -62,7 +62,7 @@ jobs:
           ./ns3 build -j 2
 
       - name: Run matched E19 and E32 link-filter modes (60 simulations)
-        working-directory: \${{ runner.temp }}/ns-3.40
+        working-directory: ${{ runner.temp }}/ns-3.40
         run: |
           set -euxo pipefail
           ROOT="$RUNNER_TEMP/e40-dzar-link-filter"
@@ -96,6 +96,6 @@ jobs:
           name: e40-dzar-link-filter-s1-s2-s3-seeds-1-10
           if-no-files-found: warn
           path: |
-            \${{ runner.temp }}/ns340_commit.txt
-            \${{ runner.temp }}/e40-dzar-link-filter/**
-            \${{ runner.temp }}/e40-analysis/**
+            ${{ runner.temp }}/ns340_commit.txt
+            ${{ runner.temp }}/e40-dzar-link-filter/**
+            ${{ runner.temp }}/e40-analysis/**
