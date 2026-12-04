@@ -1,0 +1,97 @@
+name: E36 ZCDI temporal receiver aggregation
+
+on:
+  push:
+    branches:
+      - experiment/e36-zcdi-temporal-aggregation
+    paths:
+      - ".github/workflows/e36-zcdi-temporal.yml"
+      - "scripts/patch_ns340_olsr_zcdi.py"
+      - "scripts/analyze_e36_temporal.py"
+      - "src/**"
+      - "scratch/**"
+      - "tests/**"
+      - "scripts/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e36-zcdi-temporal-receiver
+  cancel-in-progress: true
+
+jobs:
+  temporal-receiver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout E36 implementation
+        uses: actions/checkout@v4
+
+      - name: Install NS-3.40 prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build git python3 python3-dev pkg-config
+
+      - name: Check Python scripts
+        run: |
+          set -euxo pipefail
+          python3 -m py_compile scripts/patch_ns340_olsr_zcdi.py scripts/analyze_e36_temporal.py
+
+      - name: Fetch pristine NS-3.40
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git "$RUNNER_TEMP/ns-3.40"
+          git -C "$RUNNER_TEMP/ns-3.40" rev-parse HEAD | tee "$RUNNER_TEMP/ns340_commit.txt"
+
+      - name: Apply native OLSR HELLO/ZCDI reception queue patch and stage MZCC
+        run: |
+          set -euxo pipefail
+          python3 scripts/patch_ns340_olsr_zcdi.py "$RUNNER_TEMP/ns-3.40"
+          bash scripts/stage_ns340.sh "$RUNNER_TEMP/ns-3.40"
+          cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
+
+      - name: Configure, compile and run native HELLO smoke test
+        working-directory: \${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 configure --disable-examples --disable-tests
+          ./ns3 build -j 2
+          ./ns3 run mzcc-hello-smoke
+          ./ns3 build -j 2
+
+      - name: Run matched latest-snapshot and temporal modes (60 simulations)
+        working-directory: \${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ROOT="$RUNNER_TEMP/e36-temporal"
+          for mobility in S1 S2 S3; do
+            adaptive=0
+            if [ "$mobility" = "S3" ]; then adaptive=1; fi
+            for mode in LATEST TEMPORAL; do
+              temporal=0
+              if [ "$mode" = "TEMPORAL" ]; then temporal=1; fi
+              mkdir -p "$ROOT/$mobility/$mode"
+              for seed in $(seq 1 10); do
+                echo "===== E36 $mobility $mode seed=$seed adaptiveGrace=$adaptive ====="
+                ./ns3 run "mzcc --experiment=E36 --seed=$seed --nNodes=50 --mobility=$mobility --simTime=90 --warmup=60 --alpha=0.4 --W=30 --K=20 --theta=0.1 --zipfBeta=0.8 --requestRate=0.5 --objectSizeKB=8 --packetMode=1 --nativeZcdi=1 --linkAwareDzar=1 --dzarGraceMs=150 --adaptiveDzarGrace=$adaptive --temporalZcdiAggregation=$temporal --outputDir=$ROOT/$mobility/$mode"
+              done
+            done
+          done
+
+      - name: Analyze complete paired E36 campaign
+        if: always()
+        run: |
+          set -euxo pipefail
+          python3 scripts/analyze_e36_temporal.py --root "$RUNNER_TEMP/e36-temporal" --output "$RUNNER_TEMP/e36-analysis"
+
+      - name: Upload raw CSV, FlowMonitor traces, build identity and analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e36-zcdi-temporal-s1-s2-s3-seeds-1-10
+          if-no-files-found: warn
+          path: |
+            \${{ runner.temp }}/ns340_commit.txt
+            \${{ runner.temp }}/e36-temporal/**
+            \${{ runner.temp }}/e36-analysis/**
