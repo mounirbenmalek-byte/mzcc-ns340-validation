@@ -497,6 +497,7 @@ void WriteHeader(std::ofstream& csv) {
         << "zcSingleSamples,zcMissingSamples,zcSplitBrainSamples,zcInjectedFailures,e11FirstRecoveryMs,"
         << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode,"
         << "cacheSize,requestRate,catalogSize,zipfBeta,"
+        << "prioritizeHolderAdvertisements,temporalZcdiAggregation,"
         << "evictionDecisions,evictionDiffLru,evictionCandidateCount,"
         << "evictionPositiveZcdi,evictionMinZoneTies\n";
 }
@@ -664,6 +665,7 @@ void WriteResults(std::ofstream& csv,
         << totalMeasuredUdpControlDatagrams << ","
         << bps(totalMeasuredUdpControlAppBytes) << ","
         << p.cacheSize << "," << p.requestRate << "," << p.catalogSize << "," << p.zipfBeta << ","
+        << (p.prioritizeHolderAdvertisements ? 1 : 0) << "," << (p.temporalZcdiAggregation ? 1 : 0) << ","
         << evictions << "," << diffLru << "," << candidates << "," << positive << "," << minTies << "\n";
 
     if (p.experiment.find("E24_") == 0 || p.experiment.find("E26_") == 0 || p.experiment.find("E31_") == 0) {
