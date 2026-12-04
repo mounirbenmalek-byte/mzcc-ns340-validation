@@ -86,6 +86,7 @@ struct SimParams {
     bool        linkAwareDzar = false; // E32: require current symmetric OLSR neighbor for targeted lookup
     uint32_t    dzarGraceMs = 350; // E33: targeted-response grace period before discovery fallback
     bool        adaptiveDzarGrace = false; // E34: local EWMA-based grace adaptation
+    bool        temporalZcdiAggregation = false; // E36: process queued HELLO snapshots and smooth neighbor demand
 
     // MZCC parameters
     uint32_t    adaptiveDegree = 0;
@@ -309,6 +310,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetLinkAwareDzar(p.linkAwareDzar);
         app->SetDzarGraceMs(p.dzarGraceMs);
         app->SetAdaptiveDzarGrace(p.adaptiveDzarGrace);
+        app->SetTemporalZcdiAggregation(p.temporalZcdiAggregation);
         if (p.nativeZcdi) {
             Ptr<Ipv4> ipv4 = nodes.Get(i)->GetObject<Ipv4>();
             Ptr<Ipv4ListRouting> list = DynamicCast<Ipv4ListRouting>(ipv4->GetRoutingProtocol());
@@ -1127,6 +1129,23 @@ void RunE32(SimParams p, std::ofstream& csv) {
     RunSimulation(p, csv);
 }
 
+// E36 — Receiver-side temporal aggregation of successive native HELLO/ZCDI updates.
+void RunE36(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E36 requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.alpha = 0.4;
+    p.experiment = p.temporalZcdiAggregation
+        ? "E36_TEMPORAL_AGGREGATION" : "E36_LATEST_SNAPSHOT_CONTROL";
+    ApplyMobilityPreset(p);
+    NS_LOG_INFO("=== E36 receiver mode="
+                << (p.temporalZcdiAggregation ? "TEMPORAL" : "LATEST")
+                << " seed=" << p.seed << " mobility=" << p.mobility
+                << " adaptiveGrace=" << p.adaptiveDzarGrace << " ===");
+    RunSimulation(p, csv);
+}
+
 // E34 — Adaptive DZAR grace: local EWMA of targeted-response RTT,
 // bounded to 100–250 ms; startup estimate reproduces the E33 150 ms candidate.
 void RunE34(SimParams p, std::ofstream& csv) {
@@ -1200,6 +1219,7 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("linkAwareDzar", "Require current symmetric OLSR neighbor for DZAR target selection (0 or 1)", p.linkAwareDzar);
     cmd.AddValue("dzarGraceMs", "DZAR targeted-response grace period before discovery fallback (ms; 50..1000)", p.dzarGraceMs);
     cmd.AddValue("adaptiveDzarGrace", "Use local EWMA-based adaptive DZAR grace (0 or 1)", p.adaptiveDzarGrace);
+    cmd.AddValue("temporalZcdiAggregation", "Process all queued HELLO ZCDI updates with per-neighbor temporal EWMA (0 or 1)", p.temporalZcdiAggregation);
     cmd.AddValue("catalogSize", "Content catalog size", p.catalogSize);
     cmd.AddValue("cacheSize",   "Cache size per node", p.cacheSize);
     cmd.AddValue("zcFailure",   "ZC failure time (s), -1=none", p.zcFailureTime);
@@ -1312,6 +1332,7 @@ int main(int argc, char* argv[]) {
     else if (exp == "E21")      RunE21(p, csvFile);
     else if (exp == "E32")      RunE32(p, csvFile);
     else if (exp == "E34")      RunE34(p, csvFile);
+    else if (exp == "E36")      RunE36(p, csvFile);
     else if (exp == "E31") {
         NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi, "E31 requires packet mode and native ZCDI");
         p.policy = "MZCC_1H";
