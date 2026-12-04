@@ -954,9 +954,9 @@ void MzccCacheApp::ReceiveNativeZcdi() {
     if (!m_temporalZcdiAggregation) {
         std::map<Ipv4Address, olsr::RoutingProtocol::MzccZcdiReception> latest;
         for (const auto& reception : receptions) {
-            auto it = latest.find(reception.originator);
-            if (it == latest.end() || it->second.receivedAt < reception.receivedAt)
-                latest[reception.originator] = reception;
+            // Queue order is arrival order; the last record per sender is newest
+            // even when multiple events share the same simulator timestamp.
+            latest[reception.originator] = reception;
         }
         receptions.clear();
         for (auto& item : latest) receptions.push_back(std::move(item.second));
