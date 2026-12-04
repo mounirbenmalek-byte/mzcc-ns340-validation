@@ -5,7 +5,6 @@ on:
     branches:
       - experiment/e40-dzar-link-filter-ablation
     paths:
-      - ".github/workflows/e40-dzar-link-filter-ablation.yml"
       - "scripts/patch_ns340_olsr_zcdi.py"
       - "scripts/analyze_e40_link_filter.py"
       - "src/**"
