@@ -493,7 +493,10 @@ void WriteHeader(std::ofstream& csv) {
         << "dzarGraceTimeoutFallbacks,dzarTargetedResponses,"
         << "nativeZcdiEnabled,nativeZcdiReceived,"
         << "zcSingleSamples,zcMissingSamples,zcSplitBrainSamples,zcInjectedFailures,e11FirstRecoveryMs,"
-        << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode\n";
+        << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode,"
+        << "cacheSize,requestRate,catalogSize,zipfBeta,"
+        << "evictionDecisions,evictionDiffLru,evictionCandidateCount,"
+        << "evictionPositiveZcdi,evictionMinZoneTies\n";
 }
 
 void WriteResults(std::ofstream& csv,
@@ -657,7 +660,9 @@ void WriteResults(std::ofstream& csv,
         << (e11.firstRecoveryAt >= 0 ? (e11.firstRecoveryAt - e11.injectedAt) * 1000.0 : -1.0) << ","
         << totalMeasuredUdpControlAppBytes << ","
         << totalMeasuredUdpControlDatagrams << ","
-        << bps(totalMeasuredUdpControlAppBytes) << "\n";
+        << bps(totalMeasuredUdpControlAppBytes) << ","
+        << p.cacheSize << "," << p.requestRate << "," << p.catalogSize << "," << p.zipfBeta << ","
+        << evictions << "," << diffLru << "," << candidates << "," << positive << "," << minTies << "\n";
 
     if (p.experiment.find("E24_") == 0 || p.experiment.find("E26_") == 0 || p.experiment.find("E31_") == 0) {
         std::cout << "[E24_DIAG] " << p.experiment << " seed=" << p.seed
@@ -1147,6 +1152,28 @@ void RunE36(SimParams p, std::ofstream& csv) {
     RunSimulation(p, csv);
 }
 
+// E36-B — Stress test with a deliberately constrained cache and higher request pressure.
+void RunE36B(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E36-B requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.zcdiVariant = 2;
+    p.alpha = 0.4;
+    p.experiment = p.temporalZcdiAggregation
+        ? "E36B_TEMPORAL_AGGREGATION" : "E36B_LATEST_SNAPSHOT_CONTROL";
+    ApplyMobilityPreset(p);
+    NS_ABORT_MSG_IF(p.cacheSize > 10 || p.requestRate < 1.0,
+                    "E36-B stress profile requires cacheSize<=10 and requestRate>=1.0");
+    NS_LOG_INFO("=== E36-B stress receiver mode="
+                << (p.temporalZcdiAggregation ? "TEMPORAL" : "LATEST")
+                << " seed=" << p.seed << " mobility=" << p.mobility
+                << " cacheSize=" << p.cacheSize
+                << " requestRate=" << p.requestRate
+                << " adaptiveGrace=" << p.adaptiveDzarGrace << " ===");
+    RunSimulation(p, csv);
+}
+
 // E34 — Adaptive DZAR grace: local EWMA of targeted-response RTT,
 // bounded to 100–250 ms; startup estimate reproduces the E33 150 ms candidate.
 void RunE34(SimParams p, std::ofstream& csv) {
@@ -1334,6 +1361,7 @@ int main(int argc, char* argv[]) {
     else if (exp == "E32")      RunE32(p, csvFile);
     else if (exp == "E34")      RunE34(p, csvFile);
     else if (exp == "E36")      RunE36(p, csvFile);
+    else if (exp == "E36B")     RunE36B(p, csvFile);
     else if (exp == "E31") {
         NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi, "E31 requires packet mode and native ZCDI");
         p.policy = "MZCC_1H";
