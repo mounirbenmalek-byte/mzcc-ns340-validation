@@ -77,7 +77,7 @@ The work now proceeds on two parallel workstreams: (A) complete, freeze and docu
 
 ## Known automation note
 
-A duplicate E40 workflow run (47422415873) was already queued when the analyzer correction triggered a push-based workflow. The E40 workflow has since been changed to manual-only. The duplicate run is not needed for evidence; use the archived and validated run 47406342295 as the authoritative dataset.
+A duplicate E40 workflow run (47422415873) was triggered by the analyzer correction. It has now completed successfully end-to-end: NS-3.40 build, HELLO/ZCDI smoke test, all 60 matched simulations, paired analysis, and artifact upload. Its artifact `e40-dzar-link-filter-s1-s2-s3-seeds-1-10` (artifact ID 15894446655, 18,497,433 bytes) is available and unexpired. Use this successful run as the clean reproducibility record, alongside the previously recovered raw dataset from run 47406342295. The E40 workflow is now manual-only.
 
 ### Duplicate E40 workflow run — run 47422415873
 
