@@ -76,7 +76,7 @@ GitHub Actions [run #35](https://github.com/mounirbenmalek-byte/mzcc-ns340-valid
 
 ## Cooperative failover validation — 2026-12-11
 
-The selected-peer failover experiment is now documented in:
+The [consolidated project status and release gates](docs/PROJECT_CONSOLIDATION_STATUS_2026-12-11.md) summarize the current evidence and remaining steps. The selected-peer failover experiment is documented in:
 - [Run 79 inspected single-seed packet evidence](docs/RUN79_INSPECTED_FAILOVER_EVIDENCE_2026-12-11.md).
 - [Run 80 paired 10-seed comparison and statistics](docs/RUN80_PAIRED_MULTI_SEED_RESULTS_2026-12-11.md).
 
