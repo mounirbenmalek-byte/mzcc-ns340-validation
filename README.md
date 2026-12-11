@@ -80,6 +80,8 @@ The [consolidated project status and release gates](docs/PROJECT_CONSOLIDATION_S
 - [Run 79 inspected single-seed packet evidence](docs/RUN79_INSPECTED_FAILOVER_EVIDENCE_2026-12-11.md).
 - [Run 80 paired 10-seed comparison and statistics](docs/RUN80_PAIRED_MULTI_SEED_RESULTS_2026-12-11.md).
 
+- [Run 86 S1/S2/S3 mobility failover results](docs/RUN86_MOBILITY_FAILOVER_RESULTS_2026-12-11.md).
+
 Run 80 completed successfully. In the paired STATIC topology, alternate-peer mode reduced origin fallback requests by 90.65% and increased the mean zone hit ratio by 40.80 percentage points. Overall checksum-validated delivery success remained about 99.1% in both modes; latency did not differ significantly. Application control traffic increased slightly (+0.66%, not statistically significant). The results support reduced origin dependence, not a general reliability or latency improvement claim.
 
 The follow-on [S1/S2/S3 mobility failover campaign](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48858797962) is running on the isolated `experiment/mobility-failover-validation` branch. It is not yet a release gate passed. The production `main` branch remains unchanged.
