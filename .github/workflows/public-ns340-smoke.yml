@@ -32,10 +32,14 @@ jobs:
           /tmp/test-zcdi-codec
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic src/mzcc-zcdi-codec.cc tests/test-zcdi-codec-properties.cc -o /tmp/test-zcdi-properties
           /tmp/test-zcdi-properties
+      - name: Run request-trace validator unit tests
+        run: |
+          set -euxo pipefail
+          python3 -m unittest discover -s tests -p 'test_validate_delivery_trace.py' -v
       - name: Validate patcher and staging script syntax
         run: |
           set -euxo pipefail
-          python3 -m py_compile scripts/patch_ns340_olsr_zcdi.py
+          python3 -m py_compile scripts/patch_ns340_olsr_zcdi.py tools/validate_delivery_trace.py
           bash -n scripts/stage_ns340.sh
       - name: Fetch ns-3.40
         run: |
@@ -55,6 +59,47 @@ jobs:
       - name: Verify native OLSR HELLO/ZCDI serialization
         working-directory: ${{ runner.temp }}/ns-3.40
         run: ./ns3 run mzcc-hello-smoke
+      - name: Run distributed packet-backed MZCC-1H acceptance scenario
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 run "mzcc --experiment=E18 --seed=1 --nNodes=50 --mobility=S1 --simTime=90 --warmup=15 --requestRate=1 --catalogSize=10 --cacheSize=5 --objectSizeKB=2 --segmentBytes=800 --packetMode=1 --nativeZcdi=1 --outputDir=$RUNNER_TEMP/mzcc-packet-smoke"
+          python3 - "$GITHUB_WORKSPACE" "$RUNNER_TEMP/mzcc-packet-smoke" <<'PY'
+          import csv, glob, json, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path(sys.argv[1]) / "tools"))
+          from validate_delivery_trace import validate
+
+          output = Path(sys.argv[2])
+          traces = sorted(output.glob("*_request_events.csv"))
+          if len(traces) != 50:
+              raise SystemExit(f"FAIL: expected 50 per-node traces, found {len(traces)}")
+          merged = output / "merged_request_events.csv"
+          with merged.open("w", newline="", encoding="utf-8") as target:
+              writer = None
+              for path in traces:
+                  with path.open("r", newline="", encoding="utf-8-sig") as source:
+                      reader = csv.DictReader(source)
+                      if writer is None:
+                          writer = csv.DictWriter(target, fieldnames=reader.fieldnames)
+                          writer.writeheader()
+                      writer.writerows(reader)
+          result = validate(merged, expected_nodes=50)
+          print(json.dumps(result, indent=2))
+          if result["status"] != "PASS" or result["requests"] == 0:
+              raise SystemExit("FAIL: packet request trace validation did not pass")
+          successful_peers = 0
+          successful_origins = 0
+          with merged.open("r", newline="", encoding="utf-8-sig") as stream:
+              for row in csv.DictReader(stream):
+                  if row["event"] == "terminal" and row["terminal_state"] == "peer_delivered":
+                      successful_peers += 1
+                  if row["event"] == "terminal" and row["terminal_state"] == "origin_delivered":
+                      successful_origins += 1
+          print(f"VALIDATED DELIVERIES: peer={successful_peers}, origin={successful_origins}")
+          if successful_peers == 0:
+              raise SystemExit("FAIL: no complete, checksum-validated peer delivery was observed")
+          PY
       - name: Upload bounded validation evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -65,3 +110,4 @@ jobs:
             ${{ runner.temp }}/ns340_commit.txt
             ${{ runner.temp }}/ns340-configure.log
             ${{ runner.temp }}/ns340-build.log
+            ${{ runner.temp }}/mzcc-packet-smoke/
