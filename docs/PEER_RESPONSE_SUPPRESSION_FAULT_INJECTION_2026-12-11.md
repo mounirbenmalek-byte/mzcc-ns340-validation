@@ -19,12 +19,13 @@ The separate CI scenario must establish all of the following:
 3. The injected peer-response suppression counter is greater than zero.
 4. At least one peer request is issued.
 5. Every peer request in this deterministic test is followed by an origin request.
-6. At least one origin response is accepted with independently checked object payload integrity.
-7. No request terminates as `peer_delivered`, because all cache peer responses are suppressed.
+6. Origin fallback uses at most three attempts, spaced 750 ms apart, within a 4-second request deadline; retries stop automatically when a complete payload is accepted.
+7. At least 95% of peer-attempted requests terminate as checksum-validated `origin_delivered` in this bounded CI scenario.
+8. No request terminates as `peer_delivered`, because all cache peer responses are suppressed.
 
 ## Reproducibility
 
-The scenario uses ns-3.40, E18/MZCC-1H, seed 1, 50 nodes, S1 mobility, 90-second simulation, 15-second warm-up, packet mode, native OLSR HELLO/ZCDI, 2 KiB objects split into 800-byte segments. The baseline acceptance scenario remains unchanged and runs first.
+The scenario uses ns-3.40, E18/MZCC-1H, seed 1, 50 nodes, S1 mobility, 90-second simulation, 15-second warm-up, packet mode, native OLSR HELLO/ZCDI, 2 KiB objects split into 800-byte segments. The request deadline is 4 seconds and the origin fallback permits up to three attempts at 750 ms intervals. The baseline acceptance scenario remains unchanged and runs first.
 
 ## Interpretation
 
