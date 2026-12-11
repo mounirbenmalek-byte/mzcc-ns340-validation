@@ -595,6 +595,8 @@ private:
         bool fallbackStarted = false;
         // Track each responder separately: never combine incomplete objects.
         std::map<std::pair<Ipv4Address, uint32_t>, std::set<uint32_t>> segments;
+        std::map<std::pair<Ipv4Address, uint32_t>, std::map<uint32_t, std::string>> segmentPayloads;
+        std::map<std::pair<Ipv4Address, uint32_t>, uint64_t> segmentDigests;
     };
     std::map<uint32_t, PendingPacketRequest> m_pendingPacketRequests;
     uint32_t m_nextPacketRequestId;
