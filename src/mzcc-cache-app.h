@@ -343,6 +343,7 @@ public:
     void SetSegmentBytes(uint32_t bytes) { m_segmentBytes = bytes; }
     void SetSingleResponder(bool enabled) { m_singleResponder = enabled; }
     void SetDropPeerResponses(bool enabled) { m_dropPeerResponses = enabled; }
+    void SetDropSelectedPeerResponse(bool enabled) { m_dropSelectedPeerResponse = enabled; }
     void SetNativeHelloZcdi(bool enabled) { m_nativeHelloZcdi = enabled; }
     void SetOlsrRouting(Ptr<olsr::RoutingProtocol> olsr) { m_olsrRouting = olsr; }
     void SetOriginAddress(Ipv4Address ip)   { m_contentOriginAddress = ip; }
@@ -458,6 +459,7 @@ private:
     void     BeginPacketRequest(uint32_t objectId);
     void     ForwardPacketRequestToOrigin(uint32_t requestId);
     void     SelectCacheResponder(uint32_t requestId);
+    void     TryNextCacheResponder(uint32_t requestId);
     void     StartDiscoveryFallback(uint32_t requestId, bool noCandidate = false);
     void     SendPacketResponse(Ipv4Address destination, uint32_t requesterId,
                                 uint32_t requestId, uint32_t objectId, bool cacheHit);
@@ -523,6 +525,7 @@ private:
     bool         m_packetMode;       // true: UDP content transactions with measured RTT
     bool         m_contentOrigin;    // origin server (node 0): authoritative catalog
     bool         m_dropPeerResponses{false}; // test-only; origin responses are never suppressed
+    bool         m_dropSelectedPeerResponse{false}; // test-only: suppress only the first selected peer per transaction
     bool         m_singleResponder = false;
     uint32_t     m_segmentBytes = 0; // zero preserves original datagram transport
     uint32_t     m_objectBytes;      // payload bytes per successful response
@@ -595,6 +598,7 @@ private:
         bool selectionDone = false;
         bool originSent = false;
         uint32_t originAttempts = 0;
+        uint32_t peerAttempts = 0;
         bool peerAttempted = false;
         bool fallbackStarted = false;
         // Track each responder separately: never combine incomplete objects.
