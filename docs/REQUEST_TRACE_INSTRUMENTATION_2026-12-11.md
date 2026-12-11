@@ -24,7 +24,7 @@ Rows include run, seed, node, request, object, simulation time, optional holder/
 
 The inspected current `SendPacketResponse` implementation appends zero-filled bytes to the response datagram. The receive path checks datagram length and, in segmented mode, segment count/index/length. It does not compute and compare an object-content digest.
 
-Accordingly, instrumentation records `payload_hash_valid=0` for every received response. The validator requires a positive integrity result before accepting either `peer_delivered` or `origin_delivered`; therefore these current transport outcomes deliberately fail the reliability acceptance gate.
+Accordingly, instrumentation leaves `payload_hash_valid` blank (unverified) for every received response. The validator requires a positive integrity result before accepting either `peer_delivered` or `origin_delivered`; therefore these current transport outcomes deliberately fail the reliability acceptance gate.
 
 This is intentional: a correctly sized response is not proof that the correct object bytes were delivered. Do not change the flag to true until deterministic object content and end-to-end digest verification are implemented and tested.
 
