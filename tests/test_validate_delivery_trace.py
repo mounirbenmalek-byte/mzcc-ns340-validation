@@ -48,6 +48,30 @@ class TraceValidatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertTrue(any("did not trigger fallback" in e for e in result["errors"]))
 
+
+    def test_peer_timeout_with_origin_request_is_valid_fallback(self):
+        result = self.check([
+            self.row("request_started",0),
+            self.row("peer_request_sent",0.1),
+            self.row("peer_timeout",0.8),
+            self.row("origin_request_sent",0.9),
+            self.row("origin_response_received",1.2,valid="true"),
+            self.row("terminal",1.3,state="origin_delivered",valid="true"),
+        ])
+        self.assertEqual(result["status"], "PASS")
+
+    def test_peer_timeout_with_discovery_fallback_is_valid(self):
+        result = self.check([
+            self.row("request_started",0),
+            self.row("peer_request_sent",0.1),
+            self.row("peer_timeout",0.8),
+            self.row("fallback_started",0.9),
+            self.row("origin_request_sent",1.0),
+            self.row("origin_response_received",1.2,valid="true"),
+            self.row("terminal",1.3,state="origin_delivered",valid="true"),
+        ])
+        self.assertEqual(result["status"], "PASS")
+
     def test_coordinator_event_fails(self):
         result = self.check([
             self.row("request_started",0),
