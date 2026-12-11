@@ -90,7 +90,8 @@ struct SimParams {
     uint32_t    zcdiVariant = 0;
     bool oneHopLfu = false;
     bool packetCooperation = true;
-    bool dropPeerResponses = false; // test-only: suppress cache peer responses; origin remains available
+    bool dropPeerResponses = false; // test-only: suppress all cache peer responses
+    bool dropSelectedPeerResponse = false; // test-only: suppress first selected peer per transaction
     double      alpha;          // Default alpha for exploratory runs; E34-E36 use explicit frozen values
     double      W;              // W = 30s (sliding window = 15×T_HELLO)
     uint32_t    K;              // K = 5 (Top-K entries in ZCDI TLV)
@@ -237,6 +238,12 @@ void SetupRWPMobility(NodeContainer& nodes, const SimParams& p) {
         "Pause",  StringValue(pauseStr.str()),
         "PositionAllocator", PointerValue(posAlloc));
 
+    if (p.mobility == "STATIC") {
+        mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+        mobility.Install(nodes);
+        return;
+    }
+
     mobility.Install(nodes);
 }
 
@@ -333,6 +340,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetSegmentBytes(p.segmentBytes);
         app->SetSingleResponder(p.singleResponder);
         app->SetDropPeerResponses(p.dropPeerResponses);
+        app->SetDropSelectedPeerResponse(p.dropSelectedPeerResponse);
 
         // C4: Enable ZC-free mode for MZCC-1H
         if (p.policy == "MZCC_1H") app->SetNoZC(true);
@@ -1129,13 +1137,16 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("experiment",  "Experiment ID or comma-list (E1..E13,ALL)", p.experiment);
     cmd.AddValue("seed",        "Random seed", p.seed);
     cmd.AddValue("nNodes",      "Number of nodes", p.nNodes);
-    cmd.AddValue("mobility",    "Mobility scenario (S1/S2/S3)", p.mobility);
+    cmd.AddValue("mobility",    "Mobility scenario (S1/S2/S3/STATIC)", p.mobility);
+    cmd.AddValue("areaX", "Mobility area width in meters", p.areaX);
+    cmd.AddValue("areaY", "Mobility area height in meters", p.areaY);
     cmd.AddValue("policy",      "Caching policy", p.policy);
     cmd.AddValue("simTime",     "Simulation time (s)", p.simTime);
     cmd.AddValue("warmup",      "Warmup time (s)", p.warmupTime);
     cmd.AddValue("oneHopLfu", "Use LFU local score in MZCC_1H", p.oneHopLfu);
     cmd.AddValue("packetCooperation", "Enable peer packet lookup and serving", p.packetCooperation);
-    cmd.AddValue("dropPeerResponses", "TEST ONLY: suppress cache peer responses while preserving origin fallback (0 or 1)", p.dropPeerResponses);
+    cmd.AddValue("dropPeerResponses", "TEST ONLY: suppress all cache peer responses while preserving origin fallback (0 or 1)", p.dropPeerResponses);
+    cmd.AddValue("dropSelectedPeerResponse", "TEST ONLY: suppress only the first selected peer response per transaction (0 or 1)", p.dropSelectedPeerResponse);
     cmd.AddValue("zcdiVariant", "0 legacy, 1 tie correction, 2 frequency, 3 frequency + copy penalty", p.zcdiVariant);
     cmd.AddValue("alpha",       "MZCC alpha", p.alpha);
     cmd.AddValue("W",           "MZCC sliding window W (s)", p.W);
@@ -1160,7 +1171,7 @@ int main(int argc, char* argv[]) {
     if (p.nNodes == 0 || p.nZones == 0 || p.nodesPerZone == 0 ||
         p.nZones > p.nNodes || p.catalogSize == 0 || p.cacheSize == 0 ||
         p.cacheSize > p.catalogSize || p.K == 0 || p.simTime <= p.warmupTime ||
-        p.requestRate <= 0.0 || p.helloInterval <= 0.0 ||
+        p.requestRate <= 0.0 || p.helloInterval <= 0.0 || p.areaX <= 0.0 || p.areaY <= 0.0 ||
         p.objectSizeKB < 1.0/1024.0 || p.objectSizeKB > 32.0 || p.segmentBytes > 1200 ||
         (p.packetMode && p.nNodes < 2) ||
         (p.nativeZcdi && (p.K > 50 || p.nNodes >= 65535 || p.nZones >= 65535))) {
