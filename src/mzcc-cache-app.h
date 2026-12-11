@@ -335,6 +335,8 @@ public:
     void SetNoZC(bool noZc)               { m_noZC = noZc; }
     void SetLinkAwareDzar(bool enabled)    { m_linkAwareDzar = enabled; }
     void SetPacketMode(bool enabled)       { m_packetMode = enabled; }
+    void SetRequestTraceFile(const std::string& path, const std::string& runId, uint32_t seed)
+                                           { m_requestTracePath = path; m_requestTraceRunId = runId; m_requestTraceSeed = seed; }
     void SetContentOrigin(bool origin)     { m_contentOrigin = origin; }
     void SetObjectBytes(uint32_t bytes)    { m_objectBytes = bytes; }
     void SetSegmentBytes(uint32_t bytes) { m_segmentBytes = bytes; }
@@ -459,6 +461,12 @@ private:
                                 uint32_t requestId, uint32_t objectId, bool cacheHit);
     void     SendResponseSegment(Ipv4Address destination, std::string datagram);
     void     PacketRequestTimeout(uint32_t requestId);
+    void     TracePacketEvent(uint32_t requestId, uint32_t objectId,
+                              const std::string& event,
+                              uint32_t holderId = UINT32_MAX,
+                              const std::string& responseSource = "",
+                              int payloadHashValid = -1,
+                              const std::string& terminalState = "");
     void     SendMessage(Ptr<Socket> socket, Ipv4Address dest,
                          uint16_t port, MzccMsgType type,
                          const std::string& payload);
@@ -583,6 +591,8 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        bool peerAttempted = false;
+        bool fallbackStarted = false;
         // Track each responder separately: never combine incomplete objects.
         std::map<std::pair<Ipv4Address, uint32_t>, std::set<uint32_t>> segments;
     };
@@ -615,6 +625,10 @@ private:
 
     // ZHR time-series output (C5, for E11 recovery curve)
     std::ofstream* m_zhrLog;
+    std::string m_requestTracePath;
+    std::string m_requestTraceRunId;
+    uint32_t m_requestTraceSeed = 0;
+    std::ofstream* m_requestTraceLog = nullptr;
 
     // Byte counters
     uint64_t     m_beaconBytesSent;
