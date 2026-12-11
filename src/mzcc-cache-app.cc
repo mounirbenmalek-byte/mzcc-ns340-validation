@@ -1463,7 +1463,7 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
     pending.objectId = objectId;
     pending.startedAt = Simulator::Now();
     // Allow bounded origin retries to survive transient OLSR route convergence.
-    pending.timeout = Simulator::Schedule(Seconds(4.0),
+    pending.timeout = Simulator::Schedule(Seconds(6.0),
         &MzccCacheApp::PacketRequestTimeout, this, requestId);
     m_pendingPacketRequests.emplace(requestId, pending);
     TracePacketEvent(requestId, objectId, "request_started");
@@ -1572,21 +1572,64 @@ void MzccCacheApp::StartDiscoveryFallback(uint32_t requestId, bool noCandidate) 
 void MzccCacheApp::SelectCacheResponder(uint32_t requestId) {
     auto it = m_pendingPacketRequests.find(requestId);
     if (it == m_pendingPacketRequests.end() || !m_sendSocket) return;
-    auto& pending = it->second;
-    pending.selectionDone = true;
-    if (pending.offers.empty()) {
+    it->second.selectionDone = true;
+    if (it->second.offers.empty()) {
         ForwardPacketRequestToOrigin(requestId);
         return;
     }
-    pending.selected = *pending.offers.begin();
+    TryNextCacheResponder(requestId);
+}
+
+void MzccCacheApp::TryNextCacheResponder(uint32_t requestId) {
+    auto it = m_pendingPacketRequests.find(requestId);
+    if (it == m_pendingPacketRequests.end() || !m_sendSocket) return;
+    auto& pending = it->second;
+
+    // Try a bounded number of distinct advertised holders sequentially.
+    // A complete response from any attempted holder wins; scheduled retries
+    // become no-ops once the pending transaction is erased.
+    constexpr uint32_t kMaxPeerAttempts = 3;
+    constexpr uint32_t kPeerAttemptIntervalMs = 700;
+    if (pending.peerAttempts >= kMaxPeerAttempts) {
+        ForwardPacketRequestToOrigin(requestId);
+        return;
+    }
+
+    auto candidate = std::find_if(pending.offers.begin(), pending.offers.end(),
+        [&pending](const Ipv4Address& address) {
+            return pending.acceptedResponders.count(address) == 0;
+        });
+    if (candidate == pending.offers.end()) {
+        ForwardPacketRequestToOrigin(requestId);
+        return;
+    }
+
+    pending.selected = *candidate;
     pending.acceptedResponders.insert(pending.selected);
-    TracePacketEvent(requestId, pending.objectId, "peer_selected", UINT32_MAX, MzccIpv4ToString(pending.selected));
+    ++pending.peerAttempts;
+
+    // Test-only mode 3 asks exactly the first selected peer to suppress this
+    // response. Later candidate requests use normal peer mode 2.
+    const uint32_t requestMode =
+        (m_dropSelectedPeerResponse && pending.peerAttempts == 1) ? 3u : 2u;
     std::ostringstream payload;
-    payload << m_nodeIndex << "," << requestId << "," << pending.objectId << "," << m_zoneId << ",2";
-    SendMessage(m_sendSocket, pending.selected, MZCC_PORT, MSG_CONTENT_REQUEST, payload.str());
-    TracePacketEvent(requestId, pending.objectId, "peer_request_sent", UINT32_MAX, MzccIpv4ToString(pending.selected));
-    // Sequential fallback, not a parallel full-object fetch.
-    Simulator::Schedule(MilliSeconds(700), &MzccCacheApp::ForwardPacketRequestToOrigin, this, requestId);
+    payload << m_nodeIndex << "," << requestId << "," << pending.objectId
+            << "," << m_zoneId << "," << requestMode;
+    SendMessage(m_sendSocket, pending.selected, MZCC_PORT,
+                MSG_CONTENT_REQUEST, payload.str());
+
+    if (pending.peerAttempts == 1) {
+        TracePacketEvent(requestId, pending.objectId, "peer_selected",
+                         UINT32_MAX, MzccIpv4ToString(pending.selected));
+    } else {
+        TracePacketEvent(requestId, pending.objectId, "peer_retry_sent",
+                         UINT32_MAX, MzccIpv4ToString(pending.selected));
+    }
+    TracePacketEvent(requestId, pending.objectId, "peer_request_sent",
+                     UINT32_MAX, MzccIpv4ToString(pending.selected));
+
+    Simulator::Schedule(MilliSeconds(kPeerAttemptIntervalMs),
+        &MzccCacheApp::TryNextCacheResponder, this, requestId);
 }
 
 void MzccCacheApp::ForwardPacketRequestToOrigin(uint32_t requestId) {
@@ -1718,7 +1761,9 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const uint32_t zoneId = static_cast<uint32_t>(std::stoul(fields[3]));
                 const uint32_t originRequest = static_cast<uint32_t>(std::stoul(fields[4]));
                 if (requester == m_nodeIndex || objectId == 0 ||
-                    objectId > m_catalogSize || originRequest > (m_singleResponder ? 2u : 1u)) continue;
+                    objectId > m_catalogSize ||
+                    originRequest > (m_singleResponder ? 3u : 1u) ||
+                    (originRequest == 3 && !m_dropSelectedPeerResponse)) continue;
                 if ((originRequest == 1) != m_contentOrigin) continue;
                 // LRU/LFU are non-cooperative baselines: they may use their
                 // own cache or fetch from the origin, but MUST NOT serve one
@@ -1736,6 +1781,10 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const bool distributedOneHop = (m_policy == POLICY_MZCC_1H || m_policy == POLICY_MZCC_DZAR || m_noZC);
                 const bool cacheHit = originRequest != 1 && cooperative && m_packetCooperation &&
                     (zoneId == m_zoneId || distributedOneHop) && IsCached(objectId);
+                if (originRequest == 3 && cacheHit && m_dropSelectedPeerResponse) {
+                    ++m_stats.injectedPeerResponseDrops;
+                    continue;
+                }
                 if (m_singleResponder && originRequest == 0) {
                     if (cacheHit && m_sendSocket) {
                         std::ostringstream offer;
