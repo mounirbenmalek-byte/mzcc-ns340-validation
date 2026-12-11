@@ -72,3 +72,16 @@ The R4 evidence-package status and limitations are documented in [FINAL_RELEASE_
 ## Latest CI result — 2026-12-11
 
 GitHub Actions [run #35](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48765372083) completed successfully: ns-3.40 plus the curated MZCC snapshot compiled, and the native OLSR HELLO/ZCDI serialization smoke test passed (17-byte payload). See [full CI evidence](docs/CI_RUN_35_NS340_BUILD_SUCCESS_2026-12-11.md). This is a bounded build/serialization validation, not an end-to-end cooperative reliability test or proof of historical U15-R6 source provenance.
+
+
+## Cooperative failover validation — 2026-12-11
+
+The selected-peer failover experiment is now documented in:
+- [Run 79 inspected single-seed packet evidence](docs/RUN79_INSPECTED_FAILOVER_EVIDENCE_2026-12-11.md).
+- [Run 80 paired 10-seed comparison and statistics](docs/RUN80_PAIRED_MULTI_SEED_RESULTS_2026-12-11.md).
+
+Run 80 completed successfully. In the paired STATIC topology, alternate-peer mode reduced origin fallback requests by 90.65% and increased the mean zone hit ratio by 40.80 percentage points. Overall checksum-validated delivery success remained about 99.1% in both modes; latency did not differ significantly. Application control traffic increased slightly (+0.66%, not statistically significant). The results support reduced origin dependence, not a general reliability or latency improvement claim.
+
+The follow-on [S1/S2/S3 mobility failover campaign](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48858797962) is running on the isolated `experiment/mobility-failover-validation` branch. It is not yet a release gate passed. The production `main` branch remains unchanged.
+
+Download the current experimental source snapshot: [ZIP archive](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/archive/refs/heads/experiment/mobility-failover-validation.zip). This archive contains the public curated repository snapshot, not the private historical Drive archives or complete raw campaign outputs. Run evidence is available from the linked GitHub Actions artifacts.
