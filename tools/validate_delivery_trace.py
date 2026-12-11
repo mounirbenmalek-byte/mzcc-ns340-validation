@@ -172,7 +172,12 @@ def validate(path: Path, expected_nodes: int | None = None) -> dict:
             if not any(e in labels for e in ("peer_timeout", "request_timeout", "fallback_started")):
                 errors.append(f"{prefix}: failed_timeout without a timeout or fallback event")
 
-        if "peer_timeout" in labels and "fallback_started" not in labels:
+        # In the single-responder packet path, fallback is represented by
+        # origin_request_sent; DZAR discovery fallback uses fallback_started.
+        # Either event proves that the request left the peer-wait state.
+        if "peer_timeout" in labels and not any(
+            event in labels for event in ("fallback_started", "origin_request_sent")
+        ):
             errors.append(f"{prefix}: peer timeout did not trigger fallback")
         if "peer_response_rejected" in labels and state == "peer_delivered":
             warnings.append(f"{prefix}: rejected peer response also has a successful peer terminal")
