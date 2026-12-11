@@ -1588,9 +1588,8 @@ void MzccCacheApp::TryNextCacheResponder(uint32_t requestId) {
     // Try a bounded number of distinct advertised holders sequentially.
     // A complete response from any attempted holder wins; scheduled retries
     // become no-ops once the pending transaction is erased.
-    constexpr uint32_t kMaxPeerAttempts = 3;
     constexpr uint32_t kPeerAttemptIntervalMs = 700;
-    if (pending.peerAttempts >= kMaxPeerAttempts) {
+    if (pending.peerAttempts >= m_maxPeerAttempts) {
         ForwardPacketRequestToOrigin(requestId);
         return;
     }
