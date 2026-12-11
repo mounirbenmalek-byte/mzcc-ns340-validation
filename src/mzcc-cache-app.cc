@@ -1408,6 +1408,12 @@ void MzccCacheApp::LogZhrSample(double now) {
 // object responds immediately; the content origin responds after 40 ms.
 // RTT is observed at the requester; timeouts are recorded as failed requests.
 // ============================================================
+static std::string MzccIpv4ToString(Ipv4Address address) {
+    std::ostringstream out;
+    out << address;
+    return out.str();
+}
+
 void MzccCacheApp::TracePacketEvent(uint32_t requestId, uint32_t objectId,
                                     const std::string& event,
                                     uint32_t holderId,
@@ -1484,7 +1490,7 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             state.targetedAddress = best->address;
             state.acceptedResponders.insert(best->address);
             state.peerAttempted = true;
-            TracePacketEvent(requestId, objectId, "peer_selected", best->nodeId, best->address.ToString());
+            TracePacketEvent(requestId, objectId, "peer_selected", best->nodeId, MzccIpv4ToString(best->address));
             state.selectionDone = true;
             if (m_collectingStats) ++m_stats.dzarTargetedRequests;
             std::ostringstream targeted;
@@ -1492,7 +1498,7 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
                      << "," << m_zoneId << ",2";
             SendMessage(m_sendSocket, best->address, MZCC_PORT,
                         MSG_CONTENT_REQUEST, targeted.str());
-            TracePacketEvent(requestId, objectId, "peer_request_sent", best->nodeId, best->address.ToString());
+            TracePacketEvent(requestId, objectId, "peer_request_sent", best->nodeId, MzccIpv4ToString(best->address));
             Simulator::Schedule(MilliSeconds(350),
                 &MzccCacheApp::StartDiscoveryFallback, this, requestId, false);
         } else {
@@ -1568,7 +1574,7 @@ void MzccCacheApp::ForwardPacketRequestToOrigin(uint32_t requestId) {
             << it->second.objectId << "," << m_zoneId;
     SendMessage(m_sendSocket, m_contentOriginAddress, MZCC_PORT,
                 MSG_CONTENT_REQUEST, payload.str() + ",1");
-    TracePacketEvent(requestId, it->second.objectId, "origin_request_sent", UINT32_MAX, m_contentOriginAddress.ToString());
+    TracePacketEvent(requestId, it->second.objectId, "origin_request_sent", UINT32_MAX, MzccIpv4ToString(m_contentOriginAddress));
 }
 
 void MzccCacheApp::SendPacketResponse(
@@ -1734,8 +1740,8 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const bool targetedResponse = source == pending->second.targetedAddress;
                 const bool peerResponse = (cacheFlag == 1);
                 TracePacketEvent(seq, objectId, peerResponse ? "peer_response_received" : "origin_response_received",
-                                 UINT32_MAX, source.ToString(), 0);
-                TracePacketEvent(seq, objectId, "terminal", UINT32_MAX, source.ToString(), 0,
+                                 UINT32_MAX, MzccIpv4ToString(source), 0);
+                TracePacketEvent(seq, objectId, "terminal", UINT32_MAX, MzccIpv4ToString(source), 0,
                                  peerResponse ? "peer_delivered" : "origin_delivered");
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
