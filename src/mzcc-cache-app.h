@@ -344,6 +344,7 @@ public:
     void SetSingleResponder(bool enabled) { m_singleResponder = enabled; }
     void SetDropPeerResponses(bool enabled) { m_dropPeerResponses = enabled; }
     void SetDropSelectedPeerResponse(bool enabled) { m_dropSelectedPeerResponse = enabled; }
+    void SetMaxPeerAttempts(uint32_t attempts) { m_maxPeerAttempts = std::max<uint32_t>(1, attempts); }
     void SetNativeHelloZcdi(bool enabled) { m_nativeHelloZcdi = enabled; }
     void SetOlsrRouting(Ptr<olsr::RoutingProtocol> olsr) { m_olsrRouting = olsr; }
     void SetOriginAddress(Ipv4Address ip)   { m_contentOriginAddress = ip; }
@@ -526,6 +527,7 @@ private:
     bool         m_contentOrigin;    // origin server (node 0): authoritative catalog
     bool         m_dropPeerResponses{false}; // test-only; origin responses are never suppressed
     bool         m_dropSelectedPeerResponse{false}; // test-only: suppress only the first selected peer per transaction
+    uint32_t     m_maxPeerAttempts{3}; // bounded distinct holder attempts before origin fallback
     bool         m_singleResponder = false;
     uint32_t     m_segmentBytes = 0; // zero preserves original datagram transport
     uint32_t     m_objectBytes;      // payload bytes per successful response
