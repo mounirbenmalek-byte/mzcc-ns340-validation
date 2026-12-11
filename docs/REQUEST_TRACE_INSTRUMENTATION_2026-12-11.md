@@ -20,13 +20,18 @@ The per-node files are merged with `tools/merge_request_traces.py` before valida
 
 Rows include run, seed, node, request, object, simulation time, optional holder/source, payload-integrity flag, and terminal state.
 
-## Critical integrity limitation — fail closed
+## Payload integrity — implemented on the acceptance branch, pending build/runtime validation
 
-The inspected current `SendPacketResponse` implementation appends zero-filled bytes to the response datagram. The receive path checks datagram length and, in segmented mode, segment count/index/length. It does not compute and compare an object-content digest.
+The acceptance branch now generates deterministic object bytes from the object ID and configured object size. The sender computes a 64-bit FNV-1a digest and includes it in each response datagram or segment. The requester checks:
+- exact object payload length;
+- segment index/count and duplicate-segment consistency;
+- a consistent advertised digest across segments;
+- complete ordered reassembly; and
+- the computed digest against the advertised digest.
 
-Accordingly, instrumentation leaves `payload_hash_valid` blank (unverified) for every received response. The validator requires a positive integrity result before accepting either `peer_delivered` or `origin_delivered`; therefore these current transport outcomes deliberately fail the reliability acceptance gate.
+Only after these checks does the requester accept the response and record `payload_hash_valid=1`. This is a deterministic simulation checksum, not a cryptographic authenticity mechanism.
 
-This is intentional: a correctly sized response is not proof that the correct object bytes were delivered. Do not change the flag to true until deterministic object content and end-to-end digest verification are implemented and tested.
+This implementation has been committed to the isolated branch, but it must not be considered validated until the NS-3.40 build and targeted runtime tests pass. The reliability validator remains fail-closed for missing or invalid digest evidence.
 
 ## Coordinator-free interpretation
 
