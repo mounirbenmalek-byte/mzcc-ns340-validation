@@ -594,6 +594,7 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        uint32_t originAttempts = 0;
         bool peerAttempted = false;
         bool fallbackStarted = false;
         // Track each responder separately: never combine incomplete objects.
