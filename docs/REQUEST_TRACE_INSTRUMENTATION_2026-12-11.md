@@ -22,12 +22,12 @@ Rows include run, seed, node, request, object, simulation time, optional holder/
 
 ## Payload integrity — implemented on the acceptance branch, pending build/runtime validation
 
-The acceptance branch now generates deterministic object bytes from the object ID and configured object size. The sender computes a 64-bit FNV-1a digest and includes it in each response datagram or segment. The requester checks:
+The acceptance branch now generates deterministic object bytes from the object ID and configured object size. The sender computes a 64-bit FNV-1a digest and includes it in each response datagram or segment. The requester independently regenerates the expected object bytes from the requested object ID and configured size, then checks:
 - exact object payload length;
 - segment index/count and duplicate-segment consistency;
 - a consistent advertised digest across segments;
 - complete ordered reassembly; and
-- the computed digest against the advertised digest.
+- the computed received-content digest against both the advertised digest and the independently computed expected-object digest.
 
 Only after these checks does the requester accept the response and record `payload_hash_valid=1`. This is a deterministic simulation checksum, not a cryptographic authenticity mechanism.
 
