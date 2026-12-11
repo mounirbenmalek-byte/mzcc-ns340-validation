@@ -92,6 +92,7 @@ struct SimParams {
     bool packetCooperation = true;
     bool dropPeerResponses = false; // test-only: suppress all cache peer responses
     bool dropSelectedPeerResponse = false; // test-only: suppress first selected peer per transaction
+    uint32_t maxPeerAttempts = 3; // bounded distinct peer attempts before origin fallback
     double      alpha;          // Default alpha for exploratory runs; E34-E36 use explicit frozen values
     double      W;              // W = 30s (sliding window = 15×T_HELLO)
     uint32_t    K;              // K = 5 (Top-K entries in ZCDI TLV)
@@ -341,6 +342,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetSingleResponder(p.singleResponder);
         app->SetDropPeerResponses(p.dropPeerResponses);
         app->SetDropSelectedPeerResponse(p.dropSelectedPeerResponse);
+        app->SetMaxPeerAttempts(p.maxPeerAttempts);
 
         // C4: Enable ZC-free mode for MZCC-1H
         if (p.policy == "MZCC_1H") app->SetNoZC(true);
@@ -1147,6 +1149,7 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("packetCooperation", "Enable peer packet lookup and serving", p.packetCooperation);
     cmd.AddValue("dropPeerResponses", "TEST ONLY: suppress all cache peer responses while preserving origin fallback (0 or 1)", p.dropPeerResponses);
     cmd.AddValue("dropSelectedPeerResponse", "TEST ONLY: suppress only the first selected peer response per transaction (0 or 1)", p.dropSelectedPeerResponse);
+    cmd.AddValue("maxPeerAttempts", "Maximum distinct peer attempts before origin fallback (minimum 1)", p.maxPeerAttempts);
     cmd.AddValue("zcdiVariant", "0 legacy, 1 tie correction, 2 frequency, 3 frequency + copy penalty", p.zcdiVariant);
     cmd.AddValue("alpha",       "MZCC alpha", p.alpha);
     cmd.AddValue("W",           "MZCC sliding window W (s)", p.W);
