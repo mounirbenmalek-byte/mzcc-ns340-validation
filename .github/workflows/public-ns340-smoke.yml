@@ -2,7 +2,7 @@ name: Public NS-3.40 bounded validation
 
 on:
   push:
-    branches: [main, feature/reliable-delivery-acceptance, feature/peer-response-fault-injection, experiment/alternate-peer-failover]
+    branches: [main, feature/reliable-delivery-acceptance, feature/peer-response-fault-injection, experiment/alternate-peer-failover, experiment/paired-failover-multiseed]
   pull_request:
     branches: [main, feature/reliable-delivery-acceptance]
   workflow_dispatch:
