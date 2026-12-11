@@ -591,6 +591,8 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        bool peerAttempted = false;
+        bool fallbackStarted = false;
         // Track each responder separately: never combine incomplete objects.
         std::map<std::pair<Ipv4Address, uint32_t>, std::set<uint32_t>> segments;
     };
