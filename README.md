@@ -64,3 +64,7 @@ cd ns-3.40
 5. Keep the private research repository as the source of truth for historical runs and manuscript evidence.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the fixed architecture and objectives. See [LICENSE](LICENSE) for licensing; ns-3 is separately licensed.
+
+## R4 evidence release
+
+The R4 evidence-package status and limitations are documented in [FINAL_RELEASE_STATUS_R4.md](docs/FINAL_RELEASE_STATUS_R4.md). A one-command runner is available at [`tools/run_all_checks.py`](tools/run_all_checks.py). These checks reproduce archived data and trace consistency; they do not compile ns-3 or certify source/build/run provenance.
