@@ -1,66 +1,54 @@
 # MZCC-TR consolidation status — 2026-12-11
 
-## Current validated evidence
+## Validated source and experimental evidence
 
-### Source recovery and baseline
-- V61 source provenance was verified against the recorded before/after SHA-256 fingerprints.
-- The F02B1 reconstruction was reproduced from the V61 baseline and archived patch fingerprints; both V2 and V3/C10 patch pairs matched their recorded hashes.
-- This reconstruction evidence is historical provenance work. It does not by itself certify that every later public curated source snapshot is identical to the historical campaign source.
+### Historical provenance
+- V61 source provenance was verified against recorded before/after SHA-256 fingerprints.
+- F02B1 was reconstructed from the V61 baseline and archived patch fingerprints; V2 and V3/C10 patch pairs matched their recorded hashes.
+- This establishes the recorded reconstruction lineage, but does not automatically prove that every current public curated source file is byte-identical to every historical campaign snapshot.
 
-### Public NS-3.40 validation
-- Run 79: passed compilation, native OLSR HELLO/ZCDI serialization, packet-backed MZCC-1H acceptance and selected-peer alternate-peer failover acceptance.
-- Run 80: passed paired 10-seed one-peer versus three-attempt alternate-peer campaign.
-- Run 81: passed the public NS-3.40 bounded validation workflow again.
-- Run 80 artifact was downloaded and inspected. It contains 20 experiment folders (10 seeds × 2 modes), per-node traces for 50 nodes, merged request traces, packet summary CSVs and FlowMonitor XML files.
+### Public NS-3.40 workflow
+- Run 79: passed build, native OLSR HELLO/ZCDI, packet-backed MZCC-1H and controlled alternate-peer failover acceptance.
+- Run 80: passed paired 10-seed STATIC one-peer versus three-attempt alternate-peer campaign.
+- Run 86: passed build, codec and trace tests, native OLSR HELLO/ZCDI, packet acceptance, selected-peer failure/failover, the paired STATIC campaign, and S1/S2/S3 mobility campaign.
 
-### Paired 10-seed STATIC results (Run 80)
+### Paired STATIC evidence (Run 80)
+- 10 matched seeds, 20 simulations, 50 nodes.
+- Origin fallback requests decreased by 90.65%; paired 95% CI −385.86 to −368.94 requests/seed; exact Wilcoxon p=0.001953.
+- Mean zone hit ratio increased by 40.80 percentage points; paired 95% CI +39.87 to +41.72; exact Wilcoxon p=0.001953.
+- Total checksum-validated delivery success was 99.14% versus 99.12%; no significant difference (p=0.9102).
+- Mean latency was 367.12 ms versus 365.61 ms; no significant difference (p=0.5566).
+- Application control traffic increased by 0.66%; not significant (p=0.2754).
+- Interpretation: alternate-holder attempts strongly reduce origin dependence in this connected STATIC topology; the data do not prove higher total delivery success or lower latency.
 
-| Metric | One-peer | Alternate-peer (3 attempts) |
-|---|---:|---:|
-| Pooled transactions | 4,194 | 4,201 |
-| Checksum-validated delivery success | 99.14% | 99.12% |
-| Peer deliveries | 0 | 3,778 |
-| Origin fallback requests | 4,163 | 389 |
-| Mean zone hit ratio | 58.28% | 99.08% |
-| Mean response latency | 367.12 ms | 365.61 ms |
-| Mean application control rate per node | 16.113 B/s | 16.219 B/s |
+Full details: [Run 80 paired multi-seed results](RUN80_PAIRED_MULTI_SEED_RESULTS_2026-12-11.md).
 
-Paired analysis:
-- Origin fallback requests decreased by 90.65%; paired 95% CI for alternate minus baseline: −385.86 to −368.94 requests per seed; exact Wilcoxon p=0.001953.
-- Zone hit ratio increased by 40.80 percentage points; paired 95% CI: +39.87 to +41.72 points; exact Wilcoxon p=0.001953.
-- Overall delivery success did not significantly differ (−0.0206 percentage points; 95% CI −0.1442 to +0.1030; Wilcoxon p=0.9102).
-- Mean latency did not significantly differ (−1.51 ms; 95% CI −7.91 to +4.88; Wilcoxon p=0.5566).
-- Application control rate increased by 0.66%; not statistically significant (paired 95% CI −0.062 to +0.274 B/s/node; Wilcoxon p=0.2754).
+### Mobility evidence (Run 86)
+15 runs total: 5 seeds for each mobility profile, 50 nodes per run, with selected-peer response suppression and up to three peer attempts.
+- S1 (0.5–2 m/s): 2,145 requests; pooled delivery success 97.76%; 29 failed timeouts.
+- S2 (2–8 m/s): 2,146 requests; pooled delivery success 97.62%; 33 failed timeouts.
+- S3 (8–20 m/s): 2,146 requests; pooled delivery success 96.88%; 44 failed timeouts.
+- Overall: 6,437 requests; 97.35% pooled delivery success; 106 failed timeouts; 60 cancellations.
+- Workflow and trace validator passed; raw evidence artifact downloaded and inspected.
 
-Interpretation: in this connected STATIC topology, alternate-holder attempts strongly reduce origin dependence and increase cache-served deliveries. They do not establish a statistically significant improvement in total delivery success or latency. The result is not a general MANET reliability claim.
+This is a descriptive mobility failover campaign, not a paired mobility baseline comparison. It demonstrates execution and observed behavior under the configured conditions, but does not establish a statistically significant improvement over one-peer mode under mobility.
 
-## Active mobility gate
+Full details: [Run 86 S1/S2/S3 mobility results](RUN86_MOBILITY_FAILOVER_RESULTS_2026-12-11.md).
 
-The isolated branch `experiment/mobility-failover-validation` adds a trace/summary validator and an S1/S2/S3 selected-peer failure campaign:
-- 5 matched seeds per mobility profile;
-- 50 nodes per run;
-- selected first-peer response suppression;
-- up to three peer attempts before origin fallback;
-- structural request-trace validation, delivery/checksum counts, retries, origin fallback, latency and application-control measurements.
+## Remaining release work
 
-GitHub Actions Run 83 is the mobility campaign workflow. At the time of this status record, it has passed checkout, prerequisites, codec tests, request-trace validator unit tests, script syntax validation, ns-3.40 fetch and source staging; the ns-3.40/MZCC compile step is running. No S1/S2/S3 result is claimed until the workflow and its uploaded artifact have been inspected.
-
-Run 82 is a repeated paired-campaign workflow on the preceding branch; it is not a new scientific result unless its artifact differs or provides a reproducibility check.
-
-## Release decision
-
-**Not yet a final scientific release.** Keep the mobility branch isolated and do not merge to `main` until:
-1. Run 83 passes and its raw artifact is inspected;
-2. S1/S2/S3 mobility outcomes and limitations are documented;
-3. source provenance and production code review are complete;
-4. final package contents and reproducibility instructions are checked.
+1. Complete source-level review and provenance reconciliation for the public curated snapshot.
+2. Verify clean reproduction instructions and exact dependency/version details.
+3. Assemble a complete distributable source-and-evidence package with checksums and a manifest.
+4. Decide whether a paired baseline-versus-alternate-peer mobility campaign is required for the paper's final claims.
+5. Only then decide whether to merge the experimental branch into `main` and publish a versioned release.
 
 ## Public access
 
 - Repository: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation
-- Mobility branch: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/tree/experiment/mobility-failover-validation
-- Run 80 paired evidence: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48852030222
-- Run 83 mobility validation: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48858797962
-- Download current public curated source snapshot: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/archive/refs/heads/experiment/mobility-failover-validation.zip
+- Current experimental branch: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/tree/experiment/mobility-failover-validation
+- Run 80: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48852030222
+- Run 86: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48859759292
+- Branch source ZIP: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/archive/refs/heads/experiment/mobility-failover-validation.zip
 
-The ZIP link is GitHub's source archive for this branch. It is not a bundle of the private Drive archives or all raw experiment artifacts; those are retained separately in their GitHub Actions artifacts and original project storage.
+The branch ZIP is the public curated source snapshot, not a complete copy of private Drive archives or all historical raw campaign data. The raw workflow evidence remains in GitHub Actions artifacts and original project storage.
