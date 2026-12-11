@@ -5,7 +5,7 @@ on:
     branches:
       - feature/reliable-delivery-acceptance
     paths:
-      - "tools/validate_delivery_trace.py"
+      - "tools/**"
       - "tests/**"
       - ".github/workflows/reliability-harness-tests.yml"
   pull_request:
@@ -34,3 +34,5 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check validator CLI
         run: python tools/validate_delivery_trace.py --help
+      - name: Check trace merger CLI
+        run: python tools/merge_request_traces.py --help
