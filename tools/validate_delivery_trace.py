@@ -33,7 +33,7 @@ TERMINAL_STATES = {
 COORDINATOR_EVENTS = {"zc_election", "zc_announce", "zc_heartbeat"}
 KNOWN_EVENTS = {
     "runtime_started", "runtime_stopped", "origin_request_sent", "request_timeout",
-    "request_started", "peer_selected", "peer_request_sent",
+    "request_started", "peer_selected", "peer_request_sent", "peer_retry_sent",
     "peer_response_received", "peer_response_rejected", "peer_timeout",
     "fallback_started", "origin_response_received", "fallback_failed",
     "terminal", *COORDINATOR_EVENTS,
