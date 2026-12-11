@@ -80,12 +80,13 @@ def validate(path: Path) -> dict:
                     raise ValueError("negative time_s")
                 if event in {"runtime_started", "runtime_stopped"}:
                     continue
+                if event in COORDINATOR_EVENTS:
+                    coordinator_rows.append(line_no)
+                    continue
                 hash_valid = truth(row.get("payload_hash_valid", ""))
             except ValueError as exc:
                 errors.append(f"line {line_no}: {exc}")
                 continue
-            if event in COORDINATOR_EVENTS:
-                coordinator_rows.append(line_no)
             key = tuple((row.get(k) or "").strip() for k in
                         ("run_id", "seed", "node_id", "request_id"))
             if not all(key):
