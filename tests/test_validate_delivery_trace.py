@@ -10,14 +10,17 @@ FIELDS = ["run_id","seed","node_id","request_id","object_id","event",
           "time_s","holder_id","response_source","payload_hash_valid","terminal_state"]
 
 class TraceValidatorTests(unittest.TestCase):
-    def check(self, rows):
+    def check(self, rows, expected_nodes=None):
+        if not any(r["event"] == "runtime_started" for r in rows):
+            rows = [self.row("runtime_started", 0), *rows,
+                    self.row("runtime_stopped", 99)]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "trace.csv"
             with path.open("w", newline="", encoding="utf-8") as f:
                 writer = csv.DictWriter(f, fieldnames=FIELDS)
                 writer.writeheader()
                 writer.writerows(rows)
-            return validate(path)
+            return validate(path, expected_nodes=expected_nodes)
 
     def row(self, event, t, state="", valid=""):
         return dict(run_id="r1", seed="1", node_id="2", request_id="q1",
@@ -61,6 +64,15 @@ class TraceValidatorTests(unittest.TestCase):
             self.row("terminal",0.4,state="peer_delivered"),
         ])
         self.assertEqual(result["status"], "FAIL")
+
+
+    def test_expected_runtime_node_coverage(self):
+        result = self.check([
+            self.row("request_started",0),
+            self.row("terminal",1,state="cancelled"),
+        ], expected_nodes=2)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("expected 2 runtime nodes" in e for e in result["errors"]))
 
 if __name__ == "__main__":
     unittest.main()
