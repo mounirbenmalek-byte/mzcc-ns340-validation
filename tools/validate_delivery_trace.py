@@ -32,7 +32,7 @@ TERMINAL_STATES = {
 }
 COORDINATOR_EVENTS = {"zc_election", "zc_announce", "zc_heartbeat"}
 KNOWN_EVENTS = {
-    "runtime_started", "runtime_stopped", "origin_request_sent",
+    "runtime_started", "runtime_stopped", "origin_request_sent", "request_timeout",
     "request_started", "peer_selected", "peer_request_sent",
     "peer_response_received", "peer_response_rejected", "peer_timeout",
     "fallback_started", "origin_response_received", "fallback_failed",
@@ -139,11 +139,14 @@ def validate(path: Path) -> dict:
         elif state == "origin_delivered":
             if "fallback_started" not in labels and "origin_request_sent" not in labels:
                 errors.append(f"{prefix}: origin_delivered without fallback or direct origin request")
-            if "origin_response_received" not in labels:
+            origin_events = [e for e in events if e["event"].strip().lower() == "origin_response_received"]
+            if not origin_events:
                 errors.append(f"{prefix}: origin_delivered without origin_response_received")
+            elif not any(e["_hash_valid"] for e in origin_events):
+                errors.append(f"{prefix}: origin_delivered without validated payload integrity")
         elif state == "failed_timeout":
-            if "fallback_started" not in labels and "peer_timeout" not in labels:
-                errors.append(f"{prefix}: failed_timeout without peer timeout or fallback attempt")
+            if not any(e in labels for e in ("peer_timeout", "request_timeout", "fallback_started")):
+                errors.append(f"{prefix}: failed_timeout without a timeout or fallback event")
 
         if "peer_timeout" in labels and "fallback_started" not in labels:
             errors.append(f"{prefix}: peer timeout did not trigger fallback")
