@@ -173,6 +173,8 @@ jobs:
           print(f"ORIGIN FALLBACK REQUESTS: {len(origin_requests)}")
           print(f"ORIGIN DELIVERIES: {origin_delivered}")
           print(f"PEER DELIVERIES: {peer_delivered}")
+          origin_success_rate = origin_delivered / len(peer_requests) if peer_requests else 0.0
+          print(f"ORIGIN FALLBACK SUCCESS RATE: {origin_success_rate:.2%}")
 
           if injected_drops <= 0:
               raise SystemExit("FAIL: no peer response was actually suppressed")
