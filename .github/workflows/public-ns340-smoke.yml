@@ -194,3 +194,4 @@ jobs:
             ${{ runner.temp }}/ns340-configure.log
             ${{ runner.temp }}/ns340-build.log
             ${{ runner.temp }}/mzcc-packet-smoke/
+            ${{ runner.temp }}/mzcc-peer-drop-smoke/
