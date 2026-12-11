@@ -1417,6 +1417,29 @@ static std::string MzccIpv4ToString(Ipv4Address address) {
     return out.str();
 }
 
+// Deterministic object bytes let the requester verify that the received
+// content is the requested object, not merely a correctly sized datagram.
+static std::string BuildMzccObjectPayload(uint32_t objectId, uint32_t bytes) {
+    std::string payload(bytes, '\0');
+    uint32_t state = objectId ^ 0xA5A5A5A5u;
+    for (uint32_t i = 0; i < bytes; ++i) {
+        state = state * 1664525u + 1013904223u;
+        payload[i] = static_cast<char>((state >> 24) & 0xffu);
+    }
+    return payload;
+}
+
+// FNV-1a 64-bit is used as a deterministic simulation checksum, not as a
+// cryptographic authenticity mechanism.
+static uint64_t ComputeMzccPayloadDigest(const std::string& payload) {
+    uint64_t digest = 14695981039346656037ULL;
+    for (unsigned char byte : payload) {
+        digest ^= byte;
+        digest *= 1099511628211ULL;
+    }
+    return digest;
+}
+
 void MzccCacheApp::TracePacketEvent(uint32_t requestId, uint32_t objectId,
                                     const std::string& event,
                                     uint32_t holderId,
@@ -1592,21 +1615,26 @@ void MzccCacheApp::SendPacketResponse(
     std::ostringstream payload;
     payload << requesterId << "," << requestId << "," << objectId
             << "," << (cacheHit ? 1 : 0);
-    // Send an actual object-sized UDP payload, not only a hit flag.
-    // The separator preserves a compact CSV header for correlation.
-    std::string datagram = std::to_string(static_cast<int>(MSG_CONTENT_RESPONSE))
-                         + "|" + payload.str() + "|";
+    const std::string objectPayload = BuildMzccObjectPayload(objectId, m_objectBytes);
+    const uint64_t digest = ComputeMzccPayloadDigest(objectPayload);
+    // The digest is carried in every datagram/segment and verified by the
+    // requester after complete reassembly.
     if (m_segmentBytes > 0) {
         const uint32_t count = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
         for (uint32_t i = 0; i < count; ++i) {
+            const uint32_t offset = i * m_segmentBytes;
+            const uint32_t length = std::min(m_segmentBytes, m_objectBytes - offset);
             std::string segment = std::to_string(static_cast<int>(MSG_CONTENT_RESPONSE)) + "|" +
-                payload.str() + "," + std::to_string(i) + "," + std::to_string(count) + "|";
-            segment.resize(segment.size() + std::min(m_segmentBytes, m_objectBytes - i*m_segmentBytes), '\0');
+                payload.str() + "," + std::to_string(i) + "," + std::to_string(count) +
+                "," + std::to_string(digest) + "|";
+            segment.append(objectPayload, offset, length);
             Simulator::Schedule(MilliSeconds(12 * i), &MzccCacheApp::SendResponseSegment, this, destination, segment);
         }
         return;
     }
-    datagram.resize(datagram.size() + m_objectBytes, '\0');
+    std::string datagram = std::to_string(static_cast<int>(MSG_CONTENT_RESPONSE))
+                         + "|" + payload.str() + "," + std::to_string(digest) + "|";
+    datagram += objectPayload;
     Ptr<Packet> packet = Create<Packet>(
         reinterpret_cast<const uint8_t*>(datagram.data()), datagram.size());
     m_sendSocket->SendTo(packet, 0, InetSocketAddress(destination, MZCC_PORT));
@@ -1709,7 +1737,7 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const auto source = InetSocketAddress::ConvertFrom(from).GetIpv4();
                 if (source != m_contentOriginAddress) it->second.offers.insert(source);
             } else if (m_packetMode && type == MSG_CONTENT_RESPONSE &&
-                       fields.size() == (m_segmentBytes ? 6u : 4u)) {
+                       fields.size() == (m_segmentBytes ? 7u : 5u)) {
                 const uint32_t requester = static_cast<uint32_t>(std::stoul(fields[0]));
                 const uint32_t seq = static_cast<uint32_t>(std::stoul(fields[1]));
                 const uint32_t objectId = static_cast<uint32_t>(std::stoul(fields[2]));
@@ -1720,7 +1748,6 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 // evidence that object contents were delivered.
                 const auto dataStart = wire.find('|', sep + 1);
                 if (dataStart == std::string::npos) continue;
-                if (!m_segmentBytes && wire.size() - dataStart - 1 != m_objectBytes) continue;
                 const Ipv4Address source =
                     InetSocketAddress::ConvertFrom(from).GetIpv4();
                 if (cacheFlag == 0 && source != m_contentOriginAddress) continue;
@@ -1730,23 +1757,54 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 if (m_singleResponder && ((cacheFlag == 1 &&
                     pending->second.acceptedResponders.count(source) == 0) ||
                     (cacheFlag == 0 && !pending->second.originSent))) continue;
+
+                const uint64_t advertisedDigest = std::stoull(fields[m_segmentBytes ? 6 : 4]);
+                std::string receivedPayload;
                 if (m_segmentBytes) {
                     const uint32_t index = static_cast<uint32_t>(std::stoul(fields[4]));
                     const uint32_t count = static_cast<uint32_t>(std::stoul(fields[5]));
                     const uint32_t expected = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
-                    if (count != expected || index >= count ||
-                        wire.size() - dataStart - 1 != std::min(m_segmentBytes, m_objectBytes - index*m_segmentBytes)) continue;
-                    auto& received = pending->second.segments[{source, cacheFlag}];
+                    if (count != expected || index >= count) continue;
+                    const uint32_t expectedLength =
+                        std::min(m_segmentBytes, m_objectBytes - index * m_segmentBytes);
+                    if (wire.size() - dataStart - 1 != expectedLength) continue;
+                    const auto responseKey = std::make_pair(source, cacheFlag);
+                    auto& digestBySource = pending->second.segmentDigests;
+                    auto digestIt = digestBySource.find(responseKey);
+                    if (digestIt != digestBySource.end() && digestIt->second != advertisedDigest) continue;
+                    digestBySource[responseKey] = advertisedDigest;
+                    const std::string segmentPayload = wire.substr(dataStart + 1);
+                    auto& payloads = pending->second.segmentPayloads[responseKey];
+                    auto existing = payloads.find(index);
+                    if (existing != payloads.end() && existing->second != segmentPayload) continue;
+                    payloads[index] = segmentPayload;
+                    auto& received = pending->second.segments[responseKey];
                     received.insert(index);
                     if (received.size() != count) continue;
+                    receivedPayload.reserve(m_objectBytes);
+                    for (uint32_t part = 0; part < count; ++part) {
+                        auto segmentIt = payloads.find(part);
+                        if (segmentIt == payloads.end()) {
+                            receivedPayload.clear();
+                            break;
+                        }
+                        receivedPayload += segmentIt->second;
+                    }
+                    if (receivedPayload.size() != m_objectBytes) continue;
+                } else {
+                    if (wire.size() - dataStart - 1 != m_objectBytes) continue;
+                    receivedPayload = wire.substr(dataStart + 1);
                 }
+                const bool payloadHashValid =
+                    ComputeMzccPayloadDigest(receivedPayload) == advertisedDigest;
+                if (!payloadHashValid) continue;
                 const double elapsedMs =
                     (Simulator::Now() - pending->second.startedAt).GetSeconds() * 1000.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
                 const bool peerResponse = (cacheFlag == 1);
                 TracePacketEvent(seq, objectId, peerResponse ? "peer_response_received" : "origin_response_received",
-                                 UINT32_MAX, MzccIpv4ToString(source), -1);
-                TracePacketEvent(seq, objectId, "terminal", UINT32_MAX, MzccIpv4ToString(source), -1,
+                                 UINT32_MAX, MzccIpv4ToString(source), payloadHashValid ? 1 : 0);
+                TracePacketEvent(seq, objectId, "terminal", UINT32_MAX, MzccIpv4ToString(source), payloadHashValid ? 1 : 0,
                                  peerResponse ? "peer_delivered" : "origin_delivered");
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
