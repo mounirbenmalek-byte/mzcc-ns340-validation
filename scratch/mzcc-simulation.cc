@@ -303,6 +303,14 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         // E11 injection and time-series are orchestrated once per simulation.
         app->SetZcFailureTime(-1.0);
         app->SetPacketMode(p.packetMode);
+        if (p.packetMode) {
+            std::ostringstream requestTracePath;
+            requestTracePath << p.outputDir << "/" << p.experiment
+                             << "_seed" << p.seed << "_node" << i
+                             << "_request_events.csv";
+            app->SetRequestTraceFile(requestTracePath.str(),
+                                     p.experiment + "_seed" + std::to_string(p.seed), p.seed);
+        }
         app->SetNativeHelloZcdi(p.nativeZcdi);
         app->SetLinkAwareDzar(p.linkAwareDzar);
         if (p.nativeZcdi) {
