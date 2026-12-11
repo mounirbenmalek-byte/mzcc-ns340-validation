@@ -1740,8 +1740,8 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const bool targetedResponse = source == pending->second.targetedAddress;
                 const bool peerResponse = (cacheFlag == 1);
                 TracePacketEvent(seq, objectId, peerResponse ? "peer_response_received" : "origin_response_received",
-                                 UINT32_MAX, MzccIpv4ToString(source), 0);
-                TracePacketEvent(seq, objectId, "terminal", UINT32_MAX, MzccIpv4ToString(source), 0,
+                                 UINT32_MAX, MzccIpv4ToString(source), -1);
+                TracePacketEvent(seq, objectId, "terminal", UINT32_MAX, MzccIpv4ToString(source), -1,
                                  peerResponse ? "peer_delivered" : "origin_delivered");
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
