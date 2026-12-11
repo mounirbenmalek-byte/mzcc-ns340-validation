@@ -1462,7 +1462,8 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
     PendingPacketRequest pending;
     pending.objectId = objectId;
     pending.startedAt = Simulator::Now();
-    pending.timeout = Simulator::Schedule(Seconds(2.0),
+    // Allow bounded origin retries to survive transient OLSR route convergence.
+    pending.timeout = Simulator::Schedule(Seconds(4.0),
         &MzccCacheApp::PacketRequestTimeout, this, requestId);
     m_pendingPacketRequests.emplace(requestId, pending);
     TracePacketEvent(requestId, objectId, "request_started");
@@ -1592,17 +1593,32 @@ void MzccCacheApp::ForwardPacketRequestToOrigin(uint32_t requestId) {
     auto it = m_pendingPacketRequests.find(requestId);
     if (it == m_pendingPacketRequests.end() || !m_sendSocket) return;
     if (m_contentOriginAddress == Ipv4Address::GetAny()) return;
+
+    // Bounded reliable fallback: retry the authoritative origin request when
+    // a transient route/packet loss prevents the first response from arriving.
+    // The pending request is erased as soon as a complete peer/origin payload
+    // is validated, so already-scheduled retries become harmless no-ops.
+    constexpr uint32_t kMaxOriginAttempts = 3;
+    constexpr uint32_t kOriginRetryIntervalMs = 750;
+    auto& pending = it->second;
+    if (pending.originAttempts >= kMaxOriginAttempts) return;
     if (m_singleResponder) {
-        if (it->second.originSent) return;
-        it->second.selectionDone = true;
-        it->second.originSent = true;
+        pending.selectionDone = true;
+        pending.originSent = true;
     }
+
     std::ostringstream payload;
     payload << m_nodeIndex << "," << requestId << ","
-            << it->second.objectId << "," << m_zoneId;
+            << pending.objectId << "," << m_zoneId;
     SendMessage(m_sendSocket, m_contentOriginAddress, MZCC_PORT,
                 MSG_CONTENT_REQUEST, payload.str() + ",1");
-    TracePacketEvent(requestId, it->second.objectId, "origin_request_sent", UINT32_MAX, MzccIpv4ToString(m_contentOriginAddress));
+    ++pending.originAttempts;
+    TracePacketEvent(requestId, pending.objectId, "origin_request_sent", UINT32_MAX, MzccIpv4ToString(m_contentOriginAddress));
+
+    if (pending.originAttempts < kMaxOriginAttempts) {
+        Simulator::Schedule(MilliSeconds(kOriginRetryIntervalMs),
+            &MzccCacheApp::ForwardPacketRequestToOrigin, this, requestId);
+    }
 }
 
 void MzccCacheApp::SendPacketResponse(
@@ -1612,6 +1628,12 @@ void MzccCacheApp::SendPacketResponse(
     // Object existence must still hold at the instant of packet send.
     if (cacheHit && !IsCached(objectId)) return;
     if (!cacheHit && !m_contentOrigin) return;
+    // Deterministic application-layer fault injection for fallback acceptance tests.
+    // The authoritative origin path (cacheHit == false) is deliberately unaffected.
+    if (cacheHit && m_dropPeerResponses) {
+        ++m_stats.injectedPeerResponseDrops;
+        return;
+    }
     std::ostringstream payload;
     payload << requesterId << "," << requestId << "," << objectId
             << "," << (cacheHit ? 1 : 0);

@@ -181,6 +181,7 @@ struct MzccStats {
     uint64_t cacheMisses;
     uint64_t packetResponses;  // delivered UDP object responses
     uint64_t packetTimeouts;   // requests with no delivered data in 2 seconds
+    uint64_t injectedPeerResponseDrops; // test-only app-layer peer response suppression
     uint64_t dzarTargetedRequests;
     uint64_t dzarFallbacks;
     uint64_t dzarNoCandidateFallbacks;
@@ -228,7 +229,7 @@ struct MzccStats {
     MzccStats()
         : totalRequests(0), zoneHits(0), localHits(0),
           neighborHits(0), cacheMisses(0), packetResponses(0),
-          packetTimeouts(0), dzarTargetedRequests(0), dzarFallbacks(0),
+          packetTimeouts(0), injectedPeerResponseDrops(0), dzarTargetedRequests(0), dzarFallbacks(0),
           dzarNoCandidateFallbacks(0), dzarGraceTimeoutFallbacks(0),
           dzarTargetedResponses(0), nativeZcdiReceived(0), totalPacketRttMs(0.0),
           totalLatencyMs(0.0), minLatencyMs(1e9), maxLatencyMs(0.0),
@@ -341,6 +342,7 @@ public:
     void SetObjectBytes(uint32_t bytes)    { m_objectBytes = bytes; }
     void SetSegmentBytes(uint32_t bytes) { m_segmentBytes = bytes; }
     void SetSingleResponder(bool enabled) { m_singleResponder = enabled; }
+    void SetDropPeerResponses(bool enabled) { m_dropPeerResponses = enabled; }
     void SetNativeHelloZcdi(bool enabled) { m_nativeHelloZcdi = enabled; }
     void SetOlsrRouting(Ptr<olsr::RoutingProtocol> olsr) { m_olsrRouting = olsr; }
     void SetOriginAddress(Ipv4Address ip)   { m_contentOriginAddress = ip; }
@@ -520,6 +522,7 @@ private:
     bool         m_linkAwareDzar{false}; // E32: require a current symmetric OLSR neighbor before targeted lookup
     bool         m_packetMode;       // true: UDP content transactions with measured RTT
     bool         m_contentOrigin;    // origin server (node 0): authoritative catalog
+    bool         m_dropPeerResponses{false}; // test-only; origin responses are never suppressed
     bool         m_singleResponder = false;
     uint32_t     m_segmentBytes = 0; // zero preserves original datagram transport
     uint32_t     m_objectBytes;      // payload bytes per successful response
@@ -591,6 +594,7 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        uint32_t originAttempts = 0;
         bool peerAttempted = false;
         bool fallbackStarted = false;
         // Track each responder separately: never combine incomplete objects.
