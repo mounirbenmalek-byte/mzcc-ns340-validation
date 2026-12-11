@@ -2,6 +2,10 @@
 
 This repository is a curated public validation snapshot of the MZCC-TR research implementation. The private research repository remains authoritative for project history, internal reports, raw experiment archives, and manuscript drafts.
 
+## December 2026 consolidation
+
+The preliminary U15-R6 cooperative ON/OFF evaluation is documented in [research/U15-R6](research/U15-R6/README.md), including its [paired statistics](research/U15-R6/paired_statistics.csv). See the [consolidation and release gates](docs/CONSOLIDATION_2026-12-11.md). These data do not certify the public source snapshot as the executable used for U15-R6. Exact provenance and reliability verification remain pending.
+
 ## Fixed research architecture
 
 MZCC-TR targets a fully distributed MANET caching architecture:
