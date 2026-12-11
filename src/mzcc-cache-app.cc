@@ -186,7 +186,10 @@ void MzccCacheApp::StopApplication(void) {
     NS_LOG_FUNCTION(this << m_nodeIndex);
 
     m_requestEvent.Cancel();
-    for (auto& entry : m_pendingPacketRequests) entry.second.timeout.Cancel();
+    for (auto& entry : m_pendingPacketRequests) {
+        TracePacketEvent(entry.first, entry.second.objectId, "terminal", UINT32_MAX, "", -1, "cancelled");
+        entry.second.timeout.Cancel();
+    }
     m_pendingPacketRequests.clear();
     m_beaconEvent.Cancel();
     m_electionEvent.Cancel();
@@ -1553,9 +1556,11 @@ void MzccCacheApp::SelectCacheResponder(uint32_t requestId) {
     }
     pending.selected = *pending.offers.begin();
     pending.acceptedResponders.insert(pending.selected);
+    TracePacketEvent(requestId, pending.objectId, "peer_selected", UINT32_MAX, MzccIpv4ToString(pending.selected));
     std::ostringstream payload;
     payload << m_nodeIndex << "," << requestId << "," << pending.objectId << "," << m_zoneId << ",2";
     SendMessage(m_sendSocket, pending.selected, MZCC_PORT, MSG_CONTENT_REQUEST, payload.str());
+    TracePacketEvent(requestId, pending.objectId, "peer_request_sent", UINT32_MAX, MzccIpv4ToString(pending.selected));
     // Sequential fallback, not a parallel full-object fetch.
     Simulator::Schedule(MilliSeconds(700), &MzccCacheApp::ForwardPacketRequestToOrigin, this, requestId);
 }
