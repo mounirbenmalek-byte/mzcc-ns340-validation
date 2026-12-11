@@ -1,7 +1,9 @@
 import csv
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from validate_delivery_trace import validate
 
 FIELDS = ["run_id","seed","node_id","request_id","object_id","event",
