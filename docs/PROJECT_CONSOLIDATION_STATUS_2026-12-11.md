@@ -16,6 +16,7 @@ The project has a verified V61/F02B1 reconstruction record, a paired STATIC fail
 - [x] Run 80 raw evidence artifact inspected.
 - [x] Run 86 and Run 91 mobility experiments completed: S1/S2/S3, five seeds/profile each, 15 runs per campaign, 6,437 requests per campaign; Run 91 raw artifact downloaded and inspected.
 - [x] Run 91 full validation repeated successfully; raw artifact downloaded, ZIP integrity checked, and mobility summary byte-matched Run 86.
+- [x] Run 94 full validation repeated successfully; raw artifact downloaded, ZIP integrity checked, and paired plus mobility summaries byte-matched Run 91.
 - [x] README corrected to reflect that Run 86 passed and to state the paired-mobility limitation.
 - [x] Consolidated evidence, source-provenance audit and mobility results documented.
 
