@@ -1612,6 +1612,12 @@ void MzccCacheApp::SendPacketResponse(
     // Object existence must still hold at the instant of packet send.
     if (cacheHit && !IsCached(objectId)) return;
     if (!cacheHit && !m_contentOrigin) return;
+    // Deterministic application-layer fault injection for fallback acceptance tests.
+    // The authoritative origin path (cacheHit == false) is deliberately unaffected.
+    if (cacheHit && m_dropPeerResponses) {
+        ++m_stats.injectedPeerResponseDrops;
+        return;
+    }
     std::ostringstream payload;
     payload << requesterId << "," << requestId << "," << objectId
             << "," << (cacheHit ? 1 : 0);
