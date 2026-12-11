@@ -182,6 +182,8 @@ jobs:
               raise SystemExit("FAIL: not every peer attempt reached the origin fallback path")
           if origin_delivered <= 0:
               raise SystemExit("FAIL: no checksum-validated origin fallback delivery")
+          if origin_success_rate < 0.95:
+              raise SystemExit(f"FAIL: origin fallback success rate {origin_success_rate:.2%} is below the 95% bounded-CI gate")
           if peer_delivered != 0:
               raise SystemExit("FAIL: a peer delivery succeeded despite all peer responses being suppressed")
           PY
