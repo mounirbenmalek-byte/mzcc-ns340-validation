@@ -90,6 +90,7 @@ struct SimParams {
     uint32_t    zcdiVariant = 0;
     bool oneHopLfu = false;
     bool packetCooperation = true;
+    bool dropPeerResponses = false; // test-only: suppress cache peer responses; origin remains available
     double      alpha;          // Default alpha for exploratory runs; E34-E36 use explicit frozen values
     double      W;              // W = 30s (sliding window = 15×T_HELLO)
     uint32_t    K;              // K = 5 (Top-K entries in ZCDI TLV)
@@ -331,6 +332,7 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetObjectBytes(static_cast<uint32_t>(p.objectSizeKB * 1024.0));
         app->SetSegmentBytes(p.segmentBytes);
         app->SetSingleResponder(p.singleResponder);
+        app->SetDropPeerResponses(p.dropPeerResponses);
 
         // C4: Enable ZC-free mode for MZCC-1H
         if (p.policy == "MZCC_1H") app->SetNoZC(true);
@@ -490,7 +492,8 @@ void WriteHeader(std::ofstream& csv) {
         << "dzarGraceTimeoutFallbacks,dzarTargetedResponses,"
         << "nativeZcdiEnabled,nativeZcdiReceived,"
         << "zcSingleSamples,zcMissingSamples,zcSplitBrainSamples,zcInjectedFailures,e11FirstRecoveryMs,"
-        << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode\n";
+        << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode,"
+        << "injectedPeerResponseDrops\n";
 }
 
 void WriteResults(std::ofstream& csv,
@@ -502,6 +505,7 @@ void WriteResults(std::ofstream& csv,
     uint64_t totalReq = 0, totalZoneHits = 0, totalLocalHits = 0;
     uint64_t totalNeighborHits = 0;
     uint64_t totalPacketResponses = 0, totalPacketTimeouts = 0;
+    uint64_t totalInjectedPeerResponseDrops = 0;
     uint64_t totalDzarTargetedRequests = 0, totalDzarFallbacks = 0;
     uint64_t totalDzarNoCandidateFallbacks = 0, totalDzarGraceTimeoutFallbacks = 0;
     uint64_t totalDzarTargetedResponses = 0;
@@ -534,6 +538,7 @@ void WriteResults(std::ofstream& csv,
         candidates += s.evictionCandidateCount; positive += s.evictionPositiveZcdi;
         minTies += s.evictionMinZoneTies;
         totalPacketTimeouts  += s.packetTimeouts;
+        totalInjectedPeerResponseDrops += s.injectedPeerResponseDrops;
         totalDzarTargetedRequests += s.dzarTargetedRequests;
         totalDzarFallbacks += s.dzarFallbacks;
         totalDzarNoCandidateFallbacks += s.dzarNoCandidateFallbacks;
@@ -616,7 +621,8 @@ void WriteResults(std::ofstream& csv,
         << (e11.firstRecoveryAt >= 0 ? (e11.firstRecoveryAt - e11.injectedAt) * 1000.0 : -1.0) << ","
         << totalMeasuredUdpControlAppBytes << ","
         << totalMeasuredUdpControlDatagrams << ","
-        << bps(totalMeasuredUdpControlAppBytes) << "\n";
+        << bps(totalMeasuredUdpControlAppBytes) << ","
+        << totalInjectedPeerResponseDrops << "\n";
 
     if (p.experiment.find("E24_") == 0 || p.experiment.find("E26_") == 0 || p.experiment.find("E31_") == 0) {
         std::cout << "[E24_DIAG] " << p.experiment << " seed=" << p.seed
@@ -1129,6 +1135,7 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("warmup",      "Warmup time (s)", p.warmupTime);
     cmd.AddValue("oneHopLfu", "Use LFU local score in MZCC_1H", p.oneHopLfu);
     cmd.AddValue("packetCooperation", "Enable peer packet lookup and serving", p.packetCooperation);
+    cmd.AddValue("dropPeerResponses", "TEST ONLY: suppress cache peer responses while preserving origin fallback (0 or 1)", p.dropPeerResponses);
     cmd.AddValue("zcdiVariant", "0 legacy, 1 tie correction, 2 frequency, 3 frequency + copy penalty", p.zcdiVariant);
     cmd.AddValue("alpha",       "MZCC alpha", p.alpha);
     cmd.AddValue("W",           "MZCC sliding window W (s)", p.W);
