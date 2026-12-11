@@ -51,11 +51,13 @@ def truth(value: str) -> bool:
     raise ValueError(f"unrecognized boolean value: {value!r}")
 
 
-def validate(path: Path) -> dict:
+def validate(path: Path, expected_nodes: int | None = None) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
     requests = defaultdict(list)
     coordinator_rows = []
+    runtime_started = set()
+    runtime_stopped = set()
     rows = 0
 
     with path.open("r", newline="", encoding="utf-8-sig") as stream:
@@ -79,6 +81,14 @@ def validate(path: Path) -> dict:
                 if time_s < 0:
                     raise ValueError("negative time_s")
                 if event in {"runtime_started", "runtime_stopped"}:
+                    runtime_key = tuple((row.get(k) or "").strip() for k in
+                                        ("run_id", "seed", "node_id"))
+                    if not all(runtime_key):
+                        errors.append(f"line {line_no}: runtime marker has empty run identity")
+                    elif event == "runtime_started":
+                        runtime_started.add(runtime_key)
+                    else:
+                        runtime_stopped.add(runtime_key)
                     continue
                 if event in COORDINATOR_EVENTS:
                     coordinator_rows.append(line_no)
@@ -100,6 +110,19 @@ def validate(path: Path) -> dict:
 
     if not rows:
         errors.append("trace contains no data rows")
+    if not runtime_started:
+        errors.append("trace has no runtime_started markers; node coverage is unproven")
+    if runtime_started != runtime_stopped:
+        missing_stop = sorted(runtime_started - runtime_stopped)
+        orphan_stop = sorted(runtime_stopped - runtime_started)
+        errors.append(f"runtime marker mismatch: missing stops={missing_stop}, orphan stops={orphan_stop}")
+    if expected_nodes is not None:
+        by_run = defaultdict(set)
+        for run_id, seed, node_id in runtime_started:
+            by_run[(run_id, seed)].add(node_id)
+        for run_key, node_ids in by_run.items():
+            if len(node_ids) != expected_nodes:
+                errors.append(f"run {run_key}: expected {expected_nodes} runtime nodes, got {len(node_ids)}")
 
     if coordinator_rows:
         errors.append(
@@ -160,6 +183,8 @@ def validate(path: Path) -> dict:
         "requests": len(requests),
         "terminal_events": terminal_count,
         "coordinator_events": len(coordinator_rows),
+        "runtime_nodes": len(runtime_started),
+        "runtime_stopped_nodes": len(runtime_stopped),
         "errors": errors,
         "warnings": warnings,
         "scope": "structural trace validation only; not an independent proof of delivery",
@@ -171,9 +196,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, help="request-level event CSV")
     parser.add_argument("--json", action="store_true", help="emit JSON summary")
+    parser.add_argument("--expected-nodes", type=int,
+                        help="require this many runtime-started nodes per run")
     args = parser.parse_args()
     try:
-        result = validate(args.csv)
+        result = validate(args.csv, expected_nodes=args.expected_nodes)
     except OSError as exc:
         print(f"cannot read trace: {exc}", file=sys.stderr)
         return 2
@@ -184,6 +211,7 @@ def main() -> int:
         print(f"ROWS: {result['rows']} | REQUESTS: {result['requests']}")
         print(f"TERMINAL EVENTS: {result.get('terminal_events', 0)}")
         print(f"COORDINATOR EVENTS: {result.get('coordinator_events', 0)}")
+        print(f"RUNTIME NODES: {result.get('runtime_nodes', 0)}")
         for error in result["errors"]:
             print("ERROR:", error)
         for warning in result["warnings"]:
