@@ -74,15 +74,22 @@ jobs:
           traces = sorted(output.glob("*_request_events.csv"))
           if len(traces) != 50:
               raise SystemExit(f"FAIL: expected 50 per-node traces, found {len(traces)}")
+          empty = [path.name for path in traces if path.stat().st_size == 0]
+          if empty:
+              raise SystemExit(f"FAIL: empty per-node traces: {empty}")
           merged = output / "merged_request_events.csv"
           with merged.open("w", newline="", encoding="utf-8") as target:
               writer = None
               for path in traces:
                   with path.open("r", newline="", encoding="utf-8-sig") as source:
                       reader = csv.DictReader(source)
+                      if not reader.fieldnames:
+                          raise SystemExit(f"FAIL: missing CSV header in {path.name}")
                       if writer is None:
                           writer = csv.DictWriter(target, fieldnames=reader.fieldnames)
                           writer.writeheader()
+                      elif reader.fieldnames != writer.fieldnames:
+                          raise SystemExit(f"FAIL: inconsistent CSV header in {path.name}")
                       writer.writerows(reader)
           result = validate(merged, expected_nodes=50)
           print(json.dumps(result, indent=2))
