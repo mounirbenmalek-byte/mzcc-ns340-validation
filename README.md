@@ -87,3 +87,8 @@ Run 80 completed successfully. In the paired STATIC topology, alternate-peer mod
 The [S1/S2/S3 mobility failover campaign](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48859759292) passed on the isolated `experiment/mobility-failover-validation` branch (Run 86: 15 runs, five seeds per profile, 6,437 requests, 97.35% pooled delivery success). This is descriptive injected-failure evidence, not a paired mobility comparison against one-peer mode. The production `main` branch remains unchanged.
 
 Download the current experimental source snapshot: [ZIP archive](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/archive/refs/heads/experiment/mobility-failover-validation.zip). This archive contains the public curated repository snapshot, not the private historical Drive archives or complete raw campaign outputs. Run evidence is available from the linked GitHub Actions artifacts.
+
+
+## Repeated validation — Run 91
+
+Run 91 repeated the full NS-3.40 build and validation workflow successfully. Its evidence artifact was downloaded and ZIP-tested; its S1/S2/S3 mobility summary is byte-identical to Run 86. See [Run 91 evidence report](docs/RUN91_REPEATED_FULL_VALIDATION_2026-12-11.md). This is a repeatability check, not a paired one-peer versus alternate-peer mobility comparison. Final scientific release remains pending source-lineage reconciliation, full archive collection and clean independent reproduction.
