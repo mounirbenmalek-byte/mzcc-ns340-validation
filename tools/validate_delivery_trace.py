@@ -32,6 +32,7 @@ TERMINAL_STATES = {
 }
 COORDINATOR_EVENTS = {"zc_election", "zc_announce", "zc_heartbeat"}
 KNOWN_EVENTS = {
+    "runtime_started", "runtime_stopped", "origin_request_sent",
     "request_started", "peer_selected", "peer_request_sent",
     "peer_response_received", "peer_response_rejected", "peer_timeout",
     "fallback_started", "origin_response_received", "fallback_failed",
@@ -77,6 +78,8 @@ def validate(path: Path) -> dict:
                 time_s = float(row["time_s"])
                 if time_s < 0:
                     raise ValueError("negative time_s")
+                if event in {"runtime_started", "runtime_stopped"}:
+                    continue
                 hash_valid = truth(row.get("payload_hash_valid", ""))
             except ValueError as exc:
                 errors.append(f"line {line_no}: {exc}")
@@ -134,8 +137,8 @@ def validate(path: Path) -> dict:
             if not accepted:
                 errors.append(f"{prefix}: peer_delivered without a validated peer response")
         elif state == "origin_delivered":
-            if "fallback_started" not in labels:
-                errors.append(f"{prefix}: origin_delivered without fallback_started")
+            if "fallback_started" not in labels and "origin_request_sent" not in labels:
+                errors.append(f"{prefix}: origin_delivered without fallback or direct origin request")
             if "origin_response_received" not in labels:
                 errors.append(f"{prefix}: origin_delivered without origin_response_received")
         elif state == "failed_timeout":
