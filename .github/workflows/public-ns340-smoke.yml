@@ -43,7 +43,7 @@ jobs:
       - name: Validate patcher and staging script syntax
         run: |
           set -euxo pipefail
-          python3 -m py_compile scripts/patch_ns340_olsr_zcdi.py tools/validate_delivery_trace.py
+          python3 -m py_compile scripts/patch_ns340_olsr_zcdi.py tools/validate_delivery_trace.py tools/validate_failover_campaign.py
           bash -n scripts/stage_ns340.sh
       - name: Fetch ns-3.40
         run: |
@@ -201,6 +201,26 @@ jobs:
           if success_rate < 0.95:
               raise SystemExit(f"FAIL: total delivery success {success_rate:.2%} is below the 95% controlled-topology gate")
           PY
+      - name: Run paired 10-seed one-peer versus alternate-peer failover campaign
+        working-directory: ${{ runner.temp }}/ns-3.40
+        timeout-minutes: 25
+        run: |
+          set -euxo pipefail
+          ROOT="$RUNNER_TEMP/mzcc-paired-failover"
+          mkdir -p "$ROOT"
+          for seed in 1 2 3 4 5 6 7 8 9 10; do
+            for mode in baseline_one_peer alternate_peer_three_attempts; do
+              if [ "$mode" = "baseline_one_peer" ]; then
+                attempts=1
+              else
+                attempts=3
+              fi
+              OUT="$ROOT/${mode}_seed${seed}"
+              mkdir -p "$OUT"
+              ./ns3 run "mzcc --experiment=E18 --policy=MZCC_1H --seed=${seed} --nNodes=50 --mobility=STATIC --areaX=100 --areaY=100 --simTime=90 --warmup=15 --requestRate=0.2 --catalogSize=10 --cacheSize=5 --objectSizeKB=2 --segmentBytes=800 --packetMode=1 --nativeZcdi=1 --singleResponder=1 --dropSelectedPeerResponse=1 --dropPeerResponses=0 --maxPeerAttempts=${attempts} --outputDir=${OUT}"
+            done
+          done
+          python3 "$GITHUB_WORKSPACE/tools/validate_failover_campaign.py" --root "$ROOT" --seeds 1,2,3,4,5,6,7,8,9,10 --nodes 50
       - name: Upload bounded validation evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -214,3 +234,4 @@ jobs:
             ${{ runner.temp }}/mzcc-packet-smoke/
             ${{ runner.temp }}/mzcc-peer-drop-smoke/
             ${{ runner.temp }}/mzcc-peer-failover-smoke/
+            ${{ runner.temp }}/mzcc-paired-failover/
