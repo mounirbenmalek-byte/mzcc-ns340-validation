@@ -107,6 +107,82 @@ jobs:
           if successful_peers == 0:
               raise SystemExit("FAIL: no complete, checksum-validated peer delivery was observed")
           PY
+      - name: Run peer-response suppression and origin-fallback acceptance scenario
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 run "mzcc --experiment=E18 --policy=MZCC_1H --seed=1 --nNodes=50 --mobility=S1 --simTime=90 --warmup=15 --requestRate=1 --catalogSize=10 --cacheSize=5 --objectSizeKB=2 --segmentBytes=800 --packetMode=1 --nativeZcdi=1 --dropPeerResponses=1 --outputDir=$RUNNER_TEMP/mzcc-peer-drop-smoke"
+          python3 - "$GITHUB_WORKSPACE" "$RUNNER_TEMP/mzcc-peer-drop-smoke" <<'PY'
+          import csv, json, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path(sys.argv[1]) / "tools"))
+          from validate_delivery_trace import validate
+
+          output = Path(sys.argv[2])
+          traces = sorted(output.glob("*_request_events.csv"))
+          if len(traces) != 50:
+              raise SystemExit(f"FAIL: expected 50 per-node traces, found {len(traces)}")
+          if any(path.stat().st_size == 0 for path in traces):
+              raise SystemExit("FAIL: one or more per-node traces are empty")
+
+          merged = output / "merged_request_events.csv"
+          with merged.open("w", newline="", encoding="utf-8") as target:
+              writer = None
+              for path in traces:
+                  with path.open("r", newline="", encoding="utf-8-sig") as source:
+                      reader = csv.DictReader(source)
+                      if not reader.fieldnames:
+                          raise SystemExit(f"FAIL: missing CSV header in {path.name}")
+                      if writer is None:
+                          writer = csv.DictWriter(target, fieldnames=reader.fieldnames)
+                          writer.writeheader()
+                      elif reader.fieldnames != writer.fieldnames:
+                          raise SystemExit(f"FAIL: inconsistent CSV header in {path.name}")
+                      writer.writerows(reader)
+
+          result = validate(merged, expected_nodes=50)
+          print("FAULT-INJECTION TRACE:", json.dumps(result, indent=2))
+          if result["status"] != "PASS" or result["requests"] == 0:
+              raise SystemExit("FAIL: peer-response suppression trace did not validate")
+
+          peer_delivered = 0
+          origin_delivered = 0
+          peer_requests = set()
+          origin_requests = set()
+          with merged.open("r", newline="", encoding="utf-8-sig") as stream:
+              for row in csv.DictReader(stream):
+                  key = (row["run_id"], row["seed"], row["node_id"], row["request_id"])
+                  if row["event"] == "peer_request_sent":
+                      peer_requests.add(key)
+                  elif row["event"] == "origin_request_sent":
+                      origin_requests.add(key)
+                  elif row["event"] == "terminal" and row["terminal_state"] == "peer_delivered":
+                      peer_delivered += 1
+                  elif row["event"] == "terminal" and row["terminal_state"] == "origin_delivered":
+                      origin_delivered += 1
+
+          summaries = list(output.glob("*_packet.csv"))
+          if len(summaries) != 1:
+              raise SystemExit(f"FAIL: expected one summary CSV, found {len(summaries)}")
+          with summaries[0].open("r", newline="", encoding="utf-8-sig") as stream:
+              summary = next(csv.DictReader(stream))
+          injected_drops = int(summary["injectedPeerResponseDrops"])
+
+          print(f"INJECTED PEER RESPONSE DROPS: {injected_drops}")
+          print(f"PEER REQUESTS: {len(peer_requests)}")
+          print(f"ORIGIN FALLBACK REQUESTS: {len(origin_requests)}")
+          print(f"ORIGIN DELIVERIES: {origin_delivered}")
+          print(f"PEER DELIVERIES: {peer_delivered}")
+
+          if injected_drops <= 0:
+              raise SystemExit("FAIL: no peer response was actually suppressed")
+          if not peer_requests or not peer_requests.issubset(origin_requests):
+              raise SystemExit("FAIL: not every peer attempt reached the origin fallback path")
+          if origin_delivered <= 0:
+              raise SystemExit("FAIL: no checksum-validated origin fallback delivery")
+          if peer_delivered != 0:
+              raise SystemExit("FAIL: a peer delivery succeeded despite all peer responses being suppressed")
+          PY
       - name: Upload bounded validation evidence
         if: always()
         uses: actions/upload-artifact@v4
