@@ -1799,8 +1799,11 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                     if (wire.size() - dataStart - 1 != m_objectBytes) continue;
                     receivedPayload = wire.substr(dataStart + 1);
                 }
+                const uint64_t expectedObjectDigest =
+                    ComputeMzccPayloadDigest(BuildMzccObjectPayload(objectId, m_objectBytes));
                 const bool payloadHashValid =
-                    ComputeMzccPayloadDigest(receivedPayload) == advertisedDigest;
+                    ComputeMzccPayloadDigest(receivedPayload) == advertisedDigest &&
+                    advertisedDigest == expectedObjectDigest;
                 if (!payloadHashValid) continue;
                 const double elapsedMs =
                     (Simulator::Now() - pending->second.startedAt).GetSeconds() * 1000.0;
