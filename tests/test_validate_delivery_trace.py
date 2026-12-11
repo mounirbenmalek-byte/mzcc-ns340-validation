@@ -66,6 +66,27 @@ class TraceValidatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
 
 
+
+    def test_origin_delivery_requires_valid_payload_integrity(self):
+        result = self.check([
+            self.row("request_started",0),
+            self.row("origin_request_sent",0.1),
+            self.row("origin_response_received",0.3,valid="false"),
+            self.row("terminal",0.4,state="origin_delivered",valid="false"),
+        ])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("origin_delivered without validated payload integrity" in e
+                            for e in result["errors"]))
+
+    def test_origin_delivery_with_valid_payload_integrity(self):
+        result = self.check([
+            self.row("request_started",0),
+            self.row("origin_request_sent",0.1),
+            self.row("origin_response_received",0.3,valid="true"),
+            self.row("terminal",0.4,state="origin_delivered",valid="true"),
+        ])
+        self.assertEqual(result["status"], "PASS")
+
     def test_expected_runtime_node_coverage(self):
         result = self.check([
             self.row("request_started",0),
