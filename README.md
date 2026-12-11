@@ -68,3 +68,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the fixed architecture and 
 ## R4 evidence release
 
 The R4 evidence-package status and limitations are documented in [FINAL_RELEASE_STATUS_R4.md](docs/FINAL_RELEASE_STATUS_R4.md). A one-command runner is available at [`tools/run_all_checks.py`](tools/run_all_checks.py). These checks reproduce archived data and trace consistency; they do not compile ns-3 or certify source/build/run provenance.
+
+## Latest CI result — 2026-12-11
+
+GitHub Actions [run #35](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48765372083) completed successfully: ns-3.40 plus the curated MZCC snapshot compiled, and the native OLSR HELLO/ZCDI serialization smoke test passed (17-byte payload). See [full CI evidence](docs/CI_RUN_35_NS340_BUILD_SUCCESS_2026-12-11.md). This is a bounded build/serialization validation, not an end-to-end cooperative reliability test or proof of historical U15-R6 source provenance.
