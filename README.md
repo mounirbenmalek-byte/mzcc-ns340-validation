@@ -92,3 +92,8 @@ Download the current experimental source snapshot: [ZIP archive](https://github.
 ## Repeated validation — Run 91
 
 Run 91 repeated the full NS-3.40 build and validation workflow successfully. Its evidence artifact was downloaded and ZIP-tested; its S1/S2/S3 mobility summary is byte-identical to Run 86. See [Run 91 evidence report](docs/RUN91_REPEATED_FULL_VALIDATION_2026-12-11.md). This is a repeatability check, not a paired one-peer versus alternate-peer mobility comparison. Final scientific release remains pending source-lineage reconciliation, full archive collection and clean independent reproduction.
+
+
+## Repeated full validation — Run 94
+
+Run 94 completed successfully. Its 1,966-entry evidence artifact passed ZIP integrity testing. The paired 10-seed summary and S1/S2/S3 mobility summary SHA-256 digests are byte-identical to Run 91. See [Run 94 evidence report](docs/RUN94_REPEATED_FULL_VALIDATION_2026-12-11.md). This reinforces workflow repeatability but does not close historical source lineage, full private archive collection, or independent clean reproduction.
