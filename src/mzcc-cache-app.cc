@@ -1676,7 +1676,11 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
         int type = 0;
         try { type = std::stoi(wire.substr(0, sep)); }
         catch (const std::exception&) { continue; }
-        std::istringstream stream(wire.substr(sep + 1));
+        const auto headerEnd = wire.find('|', sep + 1);
+        const std::string header = (headerEnd == std::string::npos)
+            ? wire.substr(sep + 1)
+            : wire.substr(sep + 1, headerEnd - sep - 1);
+        std::istringstream stream(header);
         std::string field;
         std::vector<std::string> fields;
         while (std::getline(stream, field, ',')) {
