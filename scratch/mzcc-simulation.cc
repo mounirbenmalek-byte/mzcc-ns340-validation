@@ -685,7 +685,8 @@ void RunSimulation(const SimParams& p, std::ofstream& csv) {
     }
 
     // Run simulation
-    Simulator::Stop(Seconds(p.simTime));
+    // Let application StopApplication events at simTime flush and close per-node traces.
+    Simulator::Stop(Seconds(p.simTime + 1e-6));
     Simulator::Run();
 
     // Packet-mode acceptance evidence: preserve real FlowMonitor packet
@@ -1186,6 +1187,7 @@ int main(int argc, char* argv[]) {
     else if (p.experiment == "E3") p.policy = "LFU";
     else if (p.experiment == "E5") p.policy = "MZCC_LRU";
     else if (p.experiment == "E6") p.policy = "MZCC_LFU";
+    else if (p.experiment == "E18") p.policy = "MZCC_1H";
 
     // Create output directory
     std::filesystem::create_directories(p.outputDir);
