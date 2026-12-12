@@ -102,3 +102,8 @@ Run 94 completed successfully. Its 1,966-entry evidence artifact passed ZIP inte
 ## Run 97 — final repeated validation (2026-12-12)
 
 Run 97 completed successfully, including the NS-3.40 + MZCC build, OLSR/ZCDI serialization, packet-backed MZCC-1H acceptance, selected-peer failover acceptance, paired 10-seed STATIC campaign, and S1/S2/S3 mobility campaign. Its 1,966-entry evidence ZIP was downloaded and passed ZIP integrity testing. The paired and mobility summary SHA-256 digests match Runs 91 and 94 byte-for-byte. See [Run 97 validation and evidence report](docs/RUN97_FINAL_VALIDATION_AND_EVIDENCE_2026-12-12.md). The mobility results remain descriptive because there is no matched one-peer mobility control. Source-lineage reconciliation, private/local archive inventory, independent clean reproduction and manuscript review remain release gates; `main` is unchanged.
+
+
+## Run 100 — repeated validation (2026-12-12)
+
+Run 100 completed successfully. The downloaded 1,966-file evidence ZIP passed integrity testing (SHA-256 `983d87e4ae718376f4703ca92712840750e5523d6e54d932270c388b0186dbe0`). Paired STATIC and S1/S2/S3 mobility summary hashes match Runs 91, 94 and 97 byte-for-byte. See [Run 100 validation report](docs/RUN100_REPEAT_VALIDATION_2026-12-12.md). This confirms repeatability of the configured workflow, not independent changed-parameter replication. Source-lineage reconciliation, full private/local archive inventory, clean independent reproduction and manuscript review remain release gates. `main` remains unchanged.
