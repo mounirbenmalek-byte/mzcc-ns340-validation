@@ -18,6 +18,7 @@ The project has a verified V61/F02B1 reconstruction record, a paired STATIC fail
 - [x] Run 91 full validation repeated successfully; raw artifact downloaded, ZIP integrity checked, and mobility summary byte-matched Run 86.
 - [x] Run 94 full validation repeated successfully; raw artifact downloaded, ZIP integrity checked, and paired plus mobility summaries byte-matched Run 91.
 - [x] Run 97 full validation completed successfully; 1,966-entry evidence artifact downloaded and ZIP-checked; paired and mobility summaries byte-matched Runs 91/94.
+- [x] Run 100 full validation completed successfully; 1,966-file evidence artifact downloaded and ZIP-checked; paired and mobility summaries byte-matched Runs 91/94/97.
 - [x] README corrected to reflect that Run 86 passed and to state the paired-mobility limitation.
 - [x] Consolidated evidence, source-provenance audit and mobility results documented.
 
@@ -76,3 +77,12 @@ Keep the experimental branch isolated. The evidence milestone is substantial, bu
 Run 97 completed successfully. Artifact SHA-256: `897f5d88cec2b4e93db8fb5d87460d9d9262775d2af2d5edbebdcb61d167b353`. It contains 1,966 entries and passed ZIP integrity testing. Paired STATIC summary SHA-256: `5febedaba1339ef558b6ac9e0e2359d12387b7d63568d2b82596892bea6f9795`; mobility summary SHA-256: `db89469ac0e2bcdbd037571ed27fb39ced14d16cb18571845625fb8dffed0c53`. Both match Runs 91/94 byte-for-byte. Detailed data and cautious interpretation are in [Run 97 report](RUN97_FINAL_VALIDATION_AND_EVIDENCE_2026-12-12.md).
 
 Run 97 closes the current configured CI campaign, not all release gates. Historical source-lineage reconciliation, complete private Drive/Windows inventory, independent clean reproduction and manuscript review remain outstanding. `main` remains unchanged.
+
+
+## Run 100 update (2026-12-12)
+
+Run 100 completed successfully at workflow [48940439799](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/48940439799), commit `51da031abec48a089a81417aad2d720d197f2ee9`. Its 11,711,933-byte evidence archive was downloaded and ZIP-tested; SHA-256: `983d87e4ae718376f4703ca92712840750e5523d6e54d932270c388b0186dbe0`. It contains 1,966 files (149,112,436 uncompressed bytes). Paired STATIC summary SHA-256 remains `5febedaba1339ef558b6ac9e0e2359d12387b7d63568d2b82596892bea6f9795`; mobility summary SHA-256 remains `db89469ac0e2bcdbd037571ed27fb39ced14d16cb18571845625fb8dffed0c53`. Both match Runs 91/94/97 byte-for-byte. See [Run 100 report](RUN100_REPEAT_VALIDATION_2026-12-12.md).
+
+Run 102 was triggered by the documentation commit and is currently in progress at the NS-3.40 configure/compile step. This is an automatic workflow rerun, not a new scientific campaign. No result is claimed until it completes.
+
+The CI repeatability milestone is strong. Release gates remain source lineage reconciliation, full private Drive/Windows archive inventory, independent clean reproduction and manuscript/release review. `main` remains unchanged and no official GitHub Release exists.
