@@ -2,7 +2,7 @@
 
 ## Release position
 
-**Research evidence milestone: passed and repeat-validated. Final reproducible scientific release: not yet certified.**
+**Configured CI validation campaign: passed through Run 97 and repeat-validated. Final reproducible scientific release: not yet certified.**
 
 The project has a verified V61/F02B1 reconstruction record, a paired STATIC failover comparison, and a descriptive S1/S2/S3 mobility failover campaign. These results are documented separately and must not be conflated.
 
@@ -17,6 +17,7 @@ The project has a verified V61/F02B1 reconstruction record, a paired STATIC fail
 - [x] Run 86 and Run 91 mobility experiments completed: S1/S2/S3, five seeds/profile each, 15 runs per campaign, 6,437 requests per campaign; Run 91 raw artifact downloaded and inspected.
 - [x] Run 91 full validation repeated successfully; raw artifact downloaded, ZIP integrity checked, and mobility summary byte-matched Run 86.
 - [x] Run 94 full validation repeated successfully; raw artifact downloaded, ZIP integrity checked, and paired plus mobility summaries byte-matched Run 91.
+- [x] Run 97 full validation completed successfully; 1,966-entry evidence artifact downloaded and ZIP-checked; paired and mobility summaries byte-matched Runs 91/94.
 - [x] README corrected to reflect that Run 86 passed and to state the paired-mobility limitation.
 - [x] Consolidated evidence, source-provenance audit and mobility results documented.
 
@@ -68,3 +69,10 @@ The branch source ZIP contains the public curated repository snapshot. It does n
 ## Final decision
 
 Keep the experimental branch isolated. The evidence milestone is substantial, but a final scientific release must remain **pending** until source provenance, full-package completeness and clean reproduction are demonstrated. Do not fabricate missing historical sources or overwrite the archived originals.
+
+
+## Run 97 update (2026-12-12)
+
+Run 97 completed successfully. Artifact SHA-256: `897f5d88cec2b4e93db8fb5d87460d9d9262775d2af2d5edbebdcb61d167b353`. It contains 1,966 entries and passed ZIP integrity testing. Paired STATIC summary SHA-256: `5febedaba1339ef558b6ac9e0e2359d12387b7d63568d2b82596892bea6f9795`; mobility summary SHA-256: `db89469ac0e2bcdbd037571ed27fb39ced14d16cb18571845625fb8dffed0c53`. Both match Runs 91/94 byte-for-byte. Detailed data and cautious interpretation are in [Run 97 report](RUN97_FINAL_VALIDATION_AND_EVIDENCE_2026-12-12.md).
+
+Run 97 closes the current configured CI campaign, not all release gates. Historical source-lineage reconciliation, complete private Drive/Windows inventory, independent clean reproduction and manuscript review remain outstanding. `main` remains unchanged.
