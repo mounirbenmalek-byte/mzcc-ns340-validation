@@ -472,7 +472,8 @@ private:
                              const std::string& responseSource = "",
                              bool payloadHashValid = false,
                              const std::string& terminalState = "",
-                             const std::string& reason = "");
+                             const std::string& reason = "",
+                             const std::string& payloadDigest = "");
     void     SendMessage(Ptr<Socket> socket, Ipv4Address dest,
                          uint16_t port, MzccMsgType type,
                          const std::string& payload);
