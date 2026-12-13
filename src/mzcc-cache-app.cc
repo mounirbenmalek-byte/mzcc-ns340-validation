@@ -133,7 +133,7 @@ void MzccCacheApp::StartApplication(void) {
     if (!m_requestTracePath.empty()) {
         m_requestTrace.open(m_requestTracePath, std::ios::out | std::ios::trunc);
         NS_ABORT_MSG_IF(!m_requestTrace.is_open(), "Cannot open request trace: " << m_requestTracePath);
-        m_requestTrace << "run_id,seed,node_id,request_id,object_id,event,time_s,holder_id,response_source,payload_bytes,payload_hash_valid,terminal_state,reason\\n";
+        m_requestTrace << "run_id,seed,node_id,request_id,object_id,event,time_s,holder_id,response_source,payload_bytes,payload_hash_valid,payload_digest_fnv1a64,terminal_state,reason\\n";
     }
 
     m_scoreZC = ComputeScoreZC();
@@ -1622,7 +1622,8 @@ void MzccCacheApp::LogRequestEvent(uint32_t requestId, uint32_t objectId,
                                       const std::string& responseSource,
                                       bool payloadHashValid,
                                       const std::string& terminalState,
-                                      const std::string& reason) {
+                                      const std::string& reason,
+                                      const std::string& payloadDigest) {
     if (!m_requestTrace.is_open()) return;
     m_requestTrace << m_traceRunId << "," << m_traceSeed << "," << m_nodeIndex
                    << "," << requestId << "," << objectId << "," << event
@@ -1632,7 +1633,7 @@ void MzccCacheApp::LogRequestEvent(uint32_t requestId, uint32_t objectId,
     else m_requestTrace << holderId;
     m_requestTrace << "," << responseSource << "," << m_objectBytes << ","
                    << (payloadHashValid ? "true" : "false") << ","
-                   << terminalState << "," << reason << "\\n";
+                   << payloadDigest << "," << terminalState << "," << reason << "\\n";
     m_requestTrace.flush();
 }
 
@@ -1753,17 +1754,22 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 if (wire.size() - dataStart - 1 != payloadLength) continue;
 
                 bool payloadValid = true;
+                uint64_t actualDigest = 14695981039346656037ULL;
+                uint64_t expectedDigest = 14695981039346656037ULL;
                 for (uint32_t j = 0; j < payloadLength; ++j) {
                     const uint8_t actual = static_cast<uint8_t>(wire[dataStart + 1 + j]);
-                    if (actual != MzccGateContentByte(objectId, payloadOffset + j)) {
-                        payloadValid = false;
-                        break;
-                    }
+                    const uint8_t expected = MzccGateContentByte(objectId, payloadOffset + j);
+                    actualDigest = (actualDigest ^ actual) * 1099511628211ULL;
+                    expectedDigest = (expectedDigest ^ expected) * 1099511628211ULL;
+                    if (actual != expected) payloadValid = false;
                 }
+                payloadValid = payloadValid && (actualDigest == expectedDigest);
+                std::ostringstream digestText;
+                digestText << std::hex << std::setw(16) << std::setfill('0') << actualDigest;
                 const std::string responseSource = cacheFlag == 1 ? "peer" : "origin";
                 if (!payloadValid) {
                     LogRequestEvent(seq, objectId, "peer_response_rejected", UINT32_MAX,
-                                    responseSource, false, "", "deterministic_payload_mismatch");
+                                    responseSource, false, "", "deterministic_payload_mismatch", digestText.str());
                     continue;
                 }
 
