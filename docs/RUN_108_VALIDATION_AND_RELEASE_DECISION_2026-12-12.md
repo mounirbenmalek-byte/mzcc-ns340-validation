@@ -13,7 +13,7 @@
 - Artifact ID: `16637151199`; size 11,711,936 bytes; SHA-256 `b02d946fe299afeda68da1742da968ce908606f52060a57be84a568d9531e8cf`.
 
 ## Completed workflow
-All 15 substantive workflow steps completed successfully:
+All substantive validation stages completed successfully:
 1. Standalone ZCDI codec tests.
 2. Request-trace validator unit tests.
 3. Patcher and staging-script syntax checks.
@@ -23,7 +23,7 @@ All 15 substantive workflow steps completed successfully:
 7. Selected-peer response suppression and alternate-peer failover scenario.
 8. Paired 10-seed one-peer versus three-attempt alternate-peer campaign.
 9. S1/S2/S3 selected-peer-failover mobility campaign, five seeds per mobility.
-10. Upload of 1,966 evidence files.
+10. Upload of the bounded validation evidence artifact.
 
 This is a successful CI build and bounded acceptance campaign on the curated public snapshot. It is not a build of the historical private V61/F02B1 tree.
 
