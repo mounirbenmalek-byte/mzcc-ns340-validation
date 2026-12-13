@@ -133,7 +133,7 @@ void MzccCacheApp::StartApplication(void) {
     if (!m_requestTracePath.empty()) {
         m_requestTrace.open(m_requestTracePath, std::ios::out | std::ios::trunc);
         NS_ABORT_MSG_IF(!m_requestTrace.is_open(), "Cannot open request trace: " << m_requestTracePath);
-        m_requestTrace << "run_id,seed,node_id,request_id,object_id,event,time_s,holder_id,response_source,payload_bytes,payload_hash_valid,payload_digest_fnv1a64,terminal_state,reason\\n";
+        m_requestTrace << "run_id,seed,node_id,request_id,object_id,event,time_s,holder_id,response_source,payload_bytes,payload_hash_valid,payload_digest_fnv1a64,terminal_state,reason\n";
     }
 
     m_scoreZC = ComputeScoreZC();
@@ -1633,7 +1633,7 @@ void MzccCacheApp::LogRequestEvent(uint32_t requestId, uint32_t objectId,
     else m_requestTrace << holderId;
     m_requestTrace << "," << responseSource << "," << m_objectBytes << ","
                    << (payloadHashValid ? "true" : "false") << ","
-                   << payloadDigest << "," << terminalState << "," << reason << "\\n";
+                   << payloadDigest << "," << terminalState << "," << reason << "\n";
     m_requestTrace.flush();
 }
 
