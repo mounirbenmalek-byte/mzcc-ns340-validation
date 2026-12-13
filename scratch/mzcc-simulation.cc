@@ -212,6 +212,16 @@ Ipv4InterfaceContainer SetupOlsr(NodeContainer& nodes,
 // ============================================================
 void SetupRWPMobility(NodeContainer& nodes, const SimParams& p) {
     MobilityHelper mobility;
+    if (p.experiment == "TR_GATE_01") {
+        Ptr<ListPositionAllocator> positions = CreateObject<ListPositionAllocator>();
+        positions->Add(Vector(10.0, 10.0, 0.0));
+        positions->Add(Vector(20.0, 10.0, 0.0));
+        positions->Add(Vector(30.0, 10.0, 0.0));
+        mobility.SetPositionAllocator(positions);
+        mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+        mobility.Install(nodes);
+        return;
+    }
 
     Ptr<RandomRectanglePositionAllocator> posAlloc =
         CreateObject<RandomRectanglePositionAllocator>();
@@ -323,6 +333,16 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetObjectBytes(static_cast<uint32_t>(p.objectSizeKB * 1024.0));
         app->SetSegmentBytes(p.segmentBytes);
         app->SetSingleResponder(p.singleResponder);
+        if (p.experiment == "TR_GATE_01") {
+            app->SetAutomaticRequests(false);
+            if (i == 1) app->PreloadObject(42); // sole peer holder
+            if (i == 2) {
+                const std::string tracePath = p.outputDir + "/TR_GATE_01_seed" +
+                    std::to_string(p.seed) + "_node2_request_events.csv";
+                app->SetRequestTrace("TR_GATE_01_seed" + std::to_string(p.seed), p.seed, tracePath);
+                app->SetGateRequest(42, 12.0); // after OLSR neighbor convergence
+            }
+        }
 
         // C4: Enable ZC-free mode for MZCC-1H
         if (p.policy == "MZCC_1H") app->SetNoZC(true);
@@ -1140,6 +1160,28 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("outputDir",   "Output directory", p.outputDir);
     cmd.AddValue("expList",     "Experiments to run (comma-sep)", expList);
     cmd.Parse(argc, argv);
+
+    if (p.experiment == "TR_GATE_01") {
+        p.nNodes = 3;
+        p.nZones = 1;
+        p.nodesPerZone = 3;
+        p.areaX = 40.0;
+        p.areaY = 40.0;
+        p.radioRange = 250.0;
+        p.policy = "MZCC_1H";
+        p.packetMode = true;
+        p.nativeZcdi = true;
+        p.packetCooperation = true;
+        p.singleResponder = true;
+        p.simTime = 25.0;
+        p.warmupTime = 0.0;
+        p.objectSizeKB = 1.0;
+        p.catalogSize = 100;
+        p.cacheSize = 10;
+        p.requestRate = 0.1;
+        p.mobility = "S1";
+        p.outputDir = p.outputDir.empty() ? "tr_gate_01" : p.outputDir;
+    }
 
     if (p.nNodes == 0 || p.nZones == 0 || p.nodesPerZone == 0 ||
         p.nZones > p.nNodes || p.catalogSize == 0 || p.cacheSize == 0 ||
