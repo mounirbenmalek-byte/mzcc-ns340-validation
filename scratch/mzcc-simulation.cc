@@ -834,7 +834,7 @@ void RunE7(SimParams p, std::ofstream& csv) {
 // ============================================================
 void RunE8(SimParams p, std::ofstream& csv) {
     p.policy = "MZCC_LRU";
-    p.mobility = "S1";
+    p.mobility = "STATIC";
     ApplyMobilityPreset(p);
 
     std::vector<double> alphas = {0.0, 0.1, 0.2, 0.3, 0.4, 0.5,
