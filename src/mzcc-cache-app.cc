@@ -1785,10 +1785,11 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 LogRequestEvent(seq, objectId,
                                 cacheFlag == 1 ? "peer_response_received" : "origin_response_received",
                                 cacheFlag == 1 ? pending->second.selectedHolderId : UINT32_MAX,
-                                responseSource, true);
+                                responseSource, true, "", "", digestText.str());
                 LogRequestEvent(seq, objectId, "terminal", UINT32_MAX,
                                 responseSource, true,
-                                cacheFlag == 1 ? "peer_delivered" : "origin_delivered");
+                                cacheFlag == 1 ? "peer_delivered" : "origin_delivered",
+                                "", digestText.str());
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
                 InsertIntoCache(objectId);
