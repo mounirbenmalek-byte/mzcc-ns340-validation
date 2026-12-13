@@ -1530,9 +1530,10 @@ void MzccCacheApp::SelectCacheResponder(uint32_t requestId) {
         return;
     }
     pending.selected = *pending.offers.begin();
+    pending.selectedHolderId = pending.offerNodeIds[pending.selected];
     pending.acceptedResponders.insert(pending.selected);
-    LogRequestEvent(requestId, pending.objectId, "peer_selected", UINT32_MAX, "peer");
-    LogRequestEvent(requestId, pending.objectId, "peer_request_sent", UINT32_MAX, "peer");
+    LogRequestEvent(requestId, pending.objectId, "peer_selected", pending.selectedHolderId, "peer");
+    LogRequestEvent(requestId, pending.objectId, "peer_request_sent", pending.selectedHolderId, "peer");
     std::ostringstream payload;
     payload << m_nodeIndex << "," << requestId << "," << pending.objectId << "," << m_zoneId << ",2";
     SendMessage(m_sendSocket, pending.selected, MZCC_PORT, MSG_CONTENT_REQUEST, payload.str());
@@ -1682,7 +1683,7 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 if (m_singleResponder && originRequest == 0) {
                     if (cacheHit && m_sendSocket) {
                         std::ostringstream offer;
-                        offer << requester << "," << seq << "," << objectId;
+                        offer << requester << "," << seq << "," << objectId << "," << m_nodeIndex;
                         SendMessage(m_sendSocket, InetSocketAddress::ConvertFrom(from).GetIpv4(), MZCC_PORT, MSG_CACHE_OFFER, offer.str());
                     }
                     continue;
@@ -1696,15 +1697,19 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                         requester, seq, objectId, cacheHit);
                 }
             } else if (m_packetMode && m_singleResponder && type == MSG_CACHE_OFFER &&
-                       fields.size() == 3 && InetSocketAddress::IsMatchingType(from)) {
+                       fields.size() == 4 && InetSocketAddress::IsMatchingType(from)) {
                 const uint32_t requester = static_cast<uint32_t>(std::stoul(fields[0]));
                 const uint32_t seq = static_cast<uint32_t>(std::stoul(fields[1]));
                 const uint32_t objectId = static_cast<uint32_t>(std::stoul(fields[2]));
+                const uint32_t holderId = static_cast<uint32_t>(std::stoul(fields[3]));
                 auto it = m_pendingPacketRequests.find(seq);
                 if (requester != m_nodeIndex || it == m_pendingPacketRequests.end() ||
                     it->second.objectId != objectId || it->second.selectionDone) continue;
                 const auto source = InetSocketAddress::ConvertFrom(from).GetIpv4();
-                if (source != m_contentOriginAddress) it->second.offers.insert(source);
+                if (source != m_contentOriginAddress) {
+                    it->second.offers.insert(source);
+                    it->second.offerNodeIds[source] = holderId;
+                }
             } else if (m_packetMode && type == MSG_CONTENT_RESPONSE &&
                        fields.size() == (m_segmentBytes ? 6u : 4u)) {
                 const uint32_t requester = static_cast<uint32_t>(std::stoul(fields[0]));
@@ -1767,7 +1772,8 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const bool targetedResponse = source == pending->second.targetedAddress;
                 LogRequestEvent(seq, objectId,
                                 cacheFlag == 1 ? "peer_response_received" : "origin_response_received",
-                                UINT32_MAX, responseSource, true);
+                                cacheFlag == 1 ? pending->second.selectedHolderId : UINT32_MAX,
+                                responseSource, true);
                 LogRequestEvent(seq, objectId, "terminal", UINT32_MAX,
                                 responseSource, true,
                                 cacheFlag == 1 ? "peer_delivered" : "origin_delivered");
