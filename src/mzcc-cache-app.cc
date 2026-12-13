@@ -1463,6 +1463,7 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             auto& state = m_pendingPacketRequests.at(requestId);
             state.selected = best->address;
             state.targetedAddress = best->address;
+            state.selectedHolderId = best->nodeId;
             state.acceptedResponders.insert(best->address);
             state.selectionDone = true;
             LogRequestEvent(requestId, objectId, "peer_selected", best->nodeId, "peer");
@@ -1497,6 +1498,7 @@ void MzccCacheApp::StartDiscoveryFallback(uint32_t requestId, bool noCandidate) 
     pending.selected = Ipv4Address::GetAny();
     pending.selectionDone = false;
     pending.offers.clear();
+    pending.offerNodeIds.clear();
     if (!pending.fallbackLogged) {
         LogRequestEvent(requestId, pending.objectId, "fallback_started", UINT32_MAX, "", false, "", noCandidate ? "no_candidate" : "grace_timeout");
         pending.fallbackLogged = true;
