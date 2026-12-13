@@ -13,7 +13,7 @@ Do not describe the public validation snapshot as the historical private V61/F02
 - Merge commit: `dac3b15c39203faa251e866b8e9b809ccf13d061`.
 - Run 108: successful bounded packet-backed failover and S1/S2/S3 mobility validation on the curated public snapshot.
 - Run 111: successful public NS-3.40 compile/codec/HELLO smoke validation (as previously observed).
-- Run 112: triggered after the documentation merge; at the last status query it was still running at the ns-3.40 + MZCC compile step. No conclusion is available yet.
+- Run 112: successful on 2026-12-13. The public curated snapshot compiled with ns-3.40, native OLSR HELLO/ZCDI serialization passed with a 17-byte payload, and the bounded evidence artifact was uploaded. This is a compile/codec smoke test, not the private V61/F02B1 build or TR-GATE-01.
 - No formal GitHub Release is published.
 
 ## What is complete
@@ -22,6 +22,7 @@ Do not describe the public validation snapshot as the historical private V61/F02
 2. Statistical reproduction and structural receiver-trace reconciliation described in `docs/FINAL_RELEASE_STATUS_R4.md`.
 3. Run 108 controlled alternate-peer and mobility results documented in `docs/RUN_108_VALIDATION_AND_RELEASE_DECISION_2026-12-12.md`.
 4. Documentation update merged into the default branch.
+5. Request-trace acceptance harness added on the follow-up feature branch; its unit-test workflow passed after fixing event-specific validation and coordinator-event rejection.
 
 ## What is not certified
 
@@ -32,7 +33,7 @@ Do not describe the public validation snapshot as the historical private V61/F02
 5. Manuscript readiness and final independent scientific review.
 6. A tagged, formally published scientific release.
 
-The R4 report records unresolved source provenance, missing dependencies in the candidate V61 tree, no new ns-3.40 build in the R4 packaging environment, and limitations in what trace reconciliation proves. Preserve those caveats.
+The R4 report records unresolved source provenance, missing dependencies in the candidate V61 tree, no new ns-3.40 build in the R4 packaging environment, and limitations in what trace reconciliation proves. Preserve those caveats. The new public TR-GATE branch is a bounded deterministic acceptance scenario and does not automatically certify the separate private V61/F02B1 lineage.
 
 ## Fixed architecture to preserve
 
@@ -49,7 +50,7 @@ The R4 report records unresolved source provenance, missing dependencies in the 
 1. Record the final outcome of Run 112; do not rerun it if it passes.
 2. Freeze and identify the exact private TR-V1 source revision and all required dependencies.
 3. Build that exact tree with ns-3.40 and archive the build log, compiler/toolchain identity, source hashes, and executable hash.
-4. Run TR-GATE-01 with a deterministic three-node topology and request-linked payload verification; record packet traces and prove no origin request served that transaction.
+4. Complete and pass the deterministic three-node TR-GATE-01 workflow on the feature branch; verify a request-linked peer payload and no origin fetch for that transaction.
 5. If TR-GATE-01 fails, fix the implementation and rerun only this gate.
 6. Complete the manuscript using only supported claims, explicitly retaining non-significant latency/overhead findings and provenance limitations.
 7. Perform licensing/privacy review, tag the exact release commit, and publish a release with code, manifest, evidence, and limitations.
