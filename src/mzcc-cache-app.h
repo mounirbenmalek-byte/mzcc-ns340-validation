@@ -592,7 +592,9 @@ private:
         Time startedAt;
         EventId timeout;
         std::set<Ipv4Address> offers;
+        std::map<Ipv4Address, uint32_t> offerNodeIds;
         Ipv4Address selected = Ipv4Address::GetAny();
+        uint32_t selectedHolderId = UINT32_MAX;
         Ipv4Address targetedAddress = Ipv4Address::GetAny();
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
