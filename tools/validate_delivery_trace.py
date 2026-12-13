@@ -17,7 +17,7 @@ from typing import Any
 
 REQUIRED_COLUMNS = {
     "run_id", "seed", "node_id", "request_id", "object_id",
-    "event", "time_s", "payload_hash_valid", "terminal_state",
+    "event", "time_s", "payload_hash_valid",
 }
 ALLOWED_EVENTS = {
     "request_started", "peer_selected", "peer_request_sent",
@@ -61,8 +61,10 @@ def validate(path: str | Path) -> dict[str, Any]:
                 row_count += 1
                 row = {k: (v or "").strip() for k, v in raw.items() if k is not None}
                 absent = [c for c in REQUIRED_COLUMNS if not row.get(c)]
-                # payload_hash_valid is intentionally optional on non-response rows.
+                # Payload integrity and terminal_state are event-specific fields.
                 absent = [c for c in absent if c != "payload_hash_valid"]
+                if row.get("event") != "terminal":
+                    absent = [c for c in absent if c != "terminal_state"]
                 if absent:
                     errors.append(f"line {line_no}: empty required values: {', '.join(sorted(absent))}")
                     continue
@@ -117,6 +119,8 @@ def validate(path: str | Path) -> dict[str, Any]:
             errors.append(f"{label}: object_id changes within one request")
 
         state = events[terminal_i].get("terminal_state", "")
+        if not state:
+            errors.append(f"{label}: terminal event has empty terminal_state")
         if state not in TERMINAL_STATES:
             errors.append(f"{label}: invalid terminal_state '{state}'")
 
