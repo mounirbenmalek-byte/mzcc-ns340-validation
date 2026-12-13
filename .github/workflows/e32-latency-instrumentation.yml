@@ -1,0 +1,97 @@
+name: E32 latency phase instrumentation validation
+
+on:
+  push:
+    branches:
+      - instrument/e32-latency-breakdown
+    paths:
+      - "src/mzcc-cache-app.h"
+      - "src/mzcc-cache-app.cc"
+      - "scratch/mzcc-simulation.cc"
+      - ".github/workflows/e32-latency-instrumentation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e32-latency-instrumentation
+  cancel-in-progress: true
+
+jobs:
+  instrumented-e32:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout instrumented snapshot
+        uses: actions/checkout@v4
+
+      - name: Install ns-3.40 prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build git python3 python3-dev pkg-config
+
+      - name: Fetch pristine ns-3.40
+        run: |
+          git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git "$RUNNER_TEMP/ns-3.40"
+          git -C "$RUNNER_TEMP/ns-3.40" rev-parse HEAD | tee "$RUNNER_TEMP/ns340_commit.txt"
+
+      - name: Apply OLSR HELLO/ZCDI extension and stage MZCC
+        run: |
+          python3 scripts/patch_ns340_olsr_zcdi.py "$RUNNER_TEMP/ns-3.40"
+          bash scripts/stage_ns340.sh "$RUNNER_TEMP/ns-3.40"
+          cp tests/mzcc-hello-smoke.cc "$RUNNER_TEMP/ns-3.40/scratch/mzcc-hello-smoke.cc"
+
+      - name: Configure and compile
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 configure --disable-examples --disable-tests
+          ./ns3 build -j 2
+
+      - name: Run HELLO/ZCDI smoke test
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: ./ns3 run mzcc-hello-smoke
+
+      - name: Run instrumented E32 seed-1 pilot
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          OUT="$RUNNER_TEMP/e32_latency_instrumented"
+          mkdir -p "$OUT"
+          ./ns3 run "mzcc --experiment=E32 --seed=1 --mobility=S1 --packetMode=1 --nativeZcdi=1 --simTime=90 --warmup=60 --K=20 --outputDir=$OUT"
+
+      - name: Verify latency instrumentation columns
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/e32_latency_instrumented
+        run: |
+          python3 - <<'PY'
+          import csv, glob, os, sys
+          files=glob.glob(os.path.join(os.environ["OUT"],"*.csv"))
+          required={"meanDecisionLatencyMs","meanGraceWaitMs","meanPostDispatchMs",
+                    "decisionLatencySamples","graceWaitSamples","postDispatchSamples"}
+          if not files:
+              print("No E32 CSV found in expected output directory")
+              sys.exit(1)
+          with open(files[0], newline="") as f:
+              reader=csv.DictReader(f)
+              missing=required-set(reader.fieldnames or [])
+              if missing:
+                  print("Missing instrumentation columns:", sorted(missing))
+                  sys.exit(1)
+              row=next(reader,None)
+              if row is None:
+                  print("E32 CSV has no data row")
+                  sys.exit(1)
+              print({k:row[k] for k in sorted(required)})
+          PY
+
+      - name: Upload instrumented E32 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e32-latency-instrumentation-seed1
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/ns340_commit.txt
+            ${{ runner.temp }}/e32_latency_instrumented/**
