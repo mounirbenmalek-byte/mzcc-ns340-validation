@@ -336,6 +336,14 @@ public:
     void SetLinkAwareDzar(bool enabled)    { m_linkAwareDzar = enabled; }
     void SetPacketMode(bool enabled)       { m_packetMode = enabled; }
     void SetContentOrigin(bool origin)     { m_contentOrigin = origin; }
+    void SetAutomaticRequests(bool enabled) { m_automaticRequests = enabled; }
+    void SetGateRequest(uint32_t objectId, double delaySeconds) {
+        m_gateRequestEnabled = true; m_gateObjectId = objectId; m_gateRequestDelay = delaySeconds;
+    }
+    void SetRequestTrace(const std::string& runId, uint32_t seed, const std::string& path) {
+        m_traceRunId = runId; m_traceSeed = seed; m_requestTracePath = path;
+    }
+    void PreloadObject(uint32_t objectId) { InsertIntoCache(objectId); }
     void SetObjectBytes(uint32_t bytes)    { m_objectBytes = bytes; }
     void SetSegmentBytes(uint32_t bytes) { m_segmentBytes = bytes; }
     void SetSingleResponder(bool enabled) { m_singleResponder = enabled; }
@@ -459,6 +467,12 @@ private:
                                 uint32_t requestId, uint32_t objectId, bool cacheHit);
     void     SendResponseSegment(Ipv4Address destination, std::string datagram);
     void     PacketRequestTimeout(uint32_t requestId);
+    void     LogRequestEvent(uint32_t requestId, uint32_t objectId,
+                             const std::string& event, uint32_t holderId = UINT32_MAX,
+                             const std::string& responseSource = "",
+                             bool payloadHashValid = false,
+                             const std::string& terminalState = "",
+                             const std::string& reason = "");
     void     SendMessage(Ptr<Socket> socket, Ipv4Address dest,
                          uint16_t port, MzccMsgType type,
                          const std::string& payload);
@@ -583,11 +597,20 @@ private:
         std::set<Ipv4Address> acceptedResponders;
         bool selectionDone = false;
         bool originSent = false;
+        bool fallbackLogged = false;
         // Track each responder separately: never combine incomplete objects.
         std::map<std::pair<Ipv4Address, uint32_t>, std::set<uint32_t>> segments;
     };
     std::map<uint32_t, PendingPacketRequest> m_pendingPacketRequests;
     uint32_t m_nextPacketRequestId;
+    bool m_automaticRequests = true;
+    bool m_gateRequestEnabled = false;
+    uint32_t m_gateObjectId = 0;
+    double m_gateRequestDelay = 0.0;
+    std::string m_traceRunId = "";
+    uint32_t m_traceSeed = 1;
+    std::string m_requestTracePath = "";
+    std::ofstream m_requestTrace;
 
     // Sockets
     Ptr<Socket>  m_recvSocket;
