@@ -73,6 +73,7 @@ def validate(path: str | Path) -> dict[str, Any]:
                     errors.append(f"line {line_no}: unknown event '{event}'")
                 if event in COORDINATOR_EVENTS:
                     coordinator_count += 1
+                    errors.append(f"line {line_no}: coordinator event '{event}' is forbidden in the coordinator-free profile")
                 try:
                     t = float(row["time_s"])
                     if not math.isfinite(t) or t < 0:
