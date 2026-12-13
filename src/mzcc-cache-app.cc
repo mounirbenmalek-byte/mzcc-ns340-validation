@@ -1565,27 +1565,29 @@ void MzccCacheApp::SendPacketResponse(
     Ipv4Address destination, uint32_t requesterId,
     uint32_t requestId, uint32_t objectId, bool cacheHit) {
     if (!m_sendSocket || !m_packetMode) return;
-    // Object existence must still hold at the instant of packet send.
     if (cacheHit && !IsCached(objectId)) return;
     if (!cacheHit && !m_contentOrigin) return;
+
     std::ostringstream payload;
     payload << requesterId << "," << requestId << "," << objectId
             << "," << (cacheHit ? 1 : 0);
-    // Send an actual object-sized UDP payload, not only a hit flag.
-    // The separator preserves a compact CSV header for correlation.
-    std::string datagram = std::to_string(static_cast<int>(MSG_CONTENT_RESPONSE))
-                         + "|" + payload.str() + "|";
     if (m_segmentBytes > 0) {
         const uint32_t count = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
         for (uint32_t i = 0; i < count; ++i) {
             std::string segment = std::to_string(static_cast<int>(MSG_CONTENT_RESPONSE)) + "|" +
                 payload.str() + "," + std::to_string(i) + "," + std::to_string(count) + "|";
-            segment.resize(segment.size() + std::min(m_segmentBytes, m_objectBytes - i*m_segmentBytes), '\0');
+            const uint32_t length = std::min(m_segmentBytes, m_objectBytes - i*m_segmentBytes);
+            for (uint32_t j = 0; j < length; ++j)
+                segment.push_back(static_cast<char>(MzccGateContentByte(objectId, i*m_segmentBytes + j)));
             Simulator::Schedule(MilliSeconds(12 * i), &MzccCacheApp::SendResponseSegment, this, destination, segment);
         }
         return;
     }
-    datagram.resize(datagram.size() + m_objectBytes, '\0');
+
+    std::string datagram = std::to_string(static_cast<int>(MSG_CONTENT_RESPONSE))
+                         + "|" + payload.str() + "|";
+    for (uint32_t i = 0; i < m_objectBytes; ++i)
+        datagram.push_back(static_cast<char>(MzccGateContentByte(objectId, i)));
     Ptr<Packet> packet = Create<Packet>(
         reinterpret_cast<const uint8_t*>(datagram.data()), datagram.size());
     m_sendSocket->SendTo(packet, 0, InetSocketAddress(destination, MZCC_PORT));
@@ -1711,59 +1713,58 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const uint32_t cacheFlag = static_cast<uint32_t>(std::stoul(fields[3]));
                 if (requester != m_nodeIndex || cacheFlag > 1 ||
                     !InetSocketAddress::IsMatchingType(from)) continue;
-                // Reject truncated payloads: a bare response header is not
-                // evidence that object contents were delivered.
+
                 const auto dataStart = wire.find('|', sep + 1);
                 if (dataStart == std::string::npos) continue;
-                if (!m_segmentBytes && wire.size() - dataStart - 1 != m_objectBytes) continue;
-                bool payloadValid = true;
-                uint32_t payloadOffset = 0;
-                uint32_t payloadLength = m_objectBytes;
-                if (!payloadValid) {
-                    if (pending != m_pendingPacketRequests.end() && pending->second.objectId == objectId)
-                        LogRequestEvent(seq, objectId, "peer_response_rejected", UINT32_MAX,
-                                        cacheFlag == 1 ? "peer" : "origin", false, "", "payload_integrity_mismatch");
-                    continue;
-                }
-                if (m_segmentBytes) {
-                    const uint32_t index = static_cast<uint32_t>(std::stoul(fields[4]));
-                    const uint32_t count = static_cast<uint32_t>(std::stoul(fields[5]));
-                    const uint32_t expected = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
-                    if (count != expected || index >= count) continue;
-                    payloadOffset = index * m_segmentBytes;
-                    payloadLength = std::min(m_segmentBytes, m_objectBytes - payloadOffset);
-                }
-                if (wire.size() - dataStart - 1 != payloadLength) payloadValid = false;
-                if (payloadValid) {
-                    for (uint32_t j = 0; j < payloadLength; ++j) {
-                        const uint8_t actual = static_cast<uint8_t>(wire[dataStart + 1 + j]);
-                        if (actual != MzccGateContentByte(objectId, payloadOffset + j)) {
-                            payloadValid = false;
-                            break;
-                        }
-                    }
-                }
                 const Ipv4Address source =
                     InetSocketAddress::ConvertFrom(from).GetIpv4();
                 if (cacheFlag == 0 && source != m_contentOriginAddress) continue;
+
                 auto pending = m_pendingPacketRequests.find(seq);
                 if (pending == m_pendingPacketRequests.end() ||
                     pending->second.objectId != objectId) continue;
                 if (m_singleResponder && ((cacheFlag == 1 &&
                     pending->second.acceptedResponders.count(source) == 0) ||
                     (cacheFlag == 0 && !pending->second.originSent))) continue;
+
+                uint32_t payloadOffset = 0;
+                uint32_t payloadLength = m_objectBytes;
+                uint32_t segmentIndex = 0;
+                uint32_t segmentCount = 1;
                 if (m_segmentBytes) {
-                    const uint32_t index = static_cast<uint32_t>(std::stoul(fields[4]));
-                    const uint32_t count = static_cast<uint32_t>(std::stoul(fields[5]));
-                    if (count != (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes || index >= count) continue;
-                    auto& received = pending->second.segments[{source, cacheFlag}];
-                    received.insert(index);
-                    if (received.size() != count) continue;
+                    segmentIndex = static_cast<uint32_t>(std::stoul(fields[4]));
+                    segmentCount = static_cast<uint32_t>(std::stoul(fields[5]));
+                    const uint32_t expected = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
+                    if (segmentCount != expected || segmentIndex >= segmentCount) continue;
+                    payloadOffset = segmentIndex * m_segmentBytes;
+                    payloadLength = std::min(m_segmentBytes, m_objectBytes - payloadOffset);
                 }
+                if (wire.size() - dataStart - 1 != payloadLength) continue;
+
+                bool payloadValid = true;
+                for (uint32_t j = 0; j < payloadLength; ++j) {
+                    const uint8_t actual = static_cast<uint8_t>(wire[dataStart + 1 + j]);
+                    if (actual != MzccGateContentByte(objectId, payloadOffset + j)) {
+                        payloadValid = false;
+                        break;
+                    }
+                }
+                const std::string responseSource = cacheFlag == 1 ? "peer" : "origin";
+                if (!payloadValid) {
+                    LogRequestEvent(seq, objectId, "peer_response_rejected", UINT32_MAX,
+                                    responseSource, false, "", "deterministic_payload_mismatch");
+                    continue;
+                }
+
+                if (m_segmentBytes) {
+                    auto& received = pending->second.segments[{source, cacheFlag}];
+                    received.insert(segmentIndex);
+                    if (received.size() != segmentCount) continue;
+                }
+
                 const double elapsedMs =
                     (Simulator::Now() - pending->second.startedAt).GetSeconds() * 1000.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
-                const std::string responseSource = cacheFlag == 1 ? "peer" : "origin";
                 LogRequestEvent(seq, objectId,
                                 cacheFlag == 1 ? "peer_response_received" : "origin_response_received",
                                 UINT32_MAX, responseSource, true);
@@ -1775,8 +1776,7 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 InsertIntoCache(objectId);
                 if (m_collectingStats) {
                     ++m_stats.packetResponses;
-                    if (m_policy == POLICY_MZCC_DZAR &&
-                        targetedResponse)
+                    if (m_policy == POLICY_MZCC_DZAR && targetedResponse)
                         ++m_stats.dzarTargetedResponses;
                     m_stats.totalPacketRttMs += elapsedMs;
                     RecordRequest(objectId, cacheFlag == 1, false, elapsedMs);
