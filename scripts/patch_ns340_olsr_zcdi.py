@@ -89,8 +89,18 @@ MessageHeader::Hello::Deserialize""", "olsr-header.cc:serialize")
 "olsr-header.cc:parse")
     files["olsr-header.cc"] = cc
     rh = files["olsr-routing-protocol.h"]
+    rh = once(rh, "#include <map>", "#include <utility>\n#include <deque>\n#include <map>", "olsr-routing-protocol.h:deque/utility includes");
     needle = "    RoutingProtocol();\n    ~RoutingProtocol() override;"
     rh = once(rh, needle, needle + """
+    struct MzccZcdiReception
+    {
+        Ipv4Address originator;
+        std::vector<uint8_t> payload;
+        Time receivedAt;
+        uint16_t messageSequence;
+    };
+    std::vector<MzccZcdiReception> TakeMzccZcdiReceived();
+    uint64_t GetMzccZcdiQueueDrops() const;
     void SetMzccZcdiHelloPayload(const std::vector<uint8_t>& payload);
     const std::map<Ipv4Address, std::vector<uint8_t>>& GetMzccZcdiReceived() const;
     const std::map<Ipv4Address, Time>& GetMzccZcdiReceivedAt() const;
@@ -100,6 +110,8 @@ MessageHeader::Hello::Deserialize""", "olsr-header.cc:serialize")
     std::vector<uint8_t> m_mzccZcdiHelloPayload;
     std::map<Ipv4Address, std::vector<uint8_t>> m_mzccZcdiReceived;
     std::map<Ipv4Address, Time> m_mzccZcdiReceivedAt;
+    std::deque<MzccZcdiReception> m_mzccZcdiReceptionQueue;
+    uint64_t m_mzccZcdiQueueDrops{0};
 """, "olsr-routing-protocol.h:state")
     files["olsr-routing-protocol.h"] = rh
     rc = files["olsr-routing-protocol.cc"]
@@ -109,8 +121,19 @@ MessageHeader::Hello::Deserialize""", "olsr-header.cc:serialize")
 """    const olsr::MessageHeader::Hello& hello = msg.GetHello();
     if (!hello.mzccZcdi.empty())
     {
-        m_mzccZcdiReceived[msg.GetOriginatorAddress()] = hello.mzccZcdi;
-        m_mzccZcdiReceivedAt[msg.GetOriginatorAddress()] = Simulator::Now();
+        const Time receivedAt = Simulator::Now();
+        const Ipv4Address originator = msg.GetOriginatorAddress();
+        m_mzccZcdiReceived[originator] = hello.mzccZcdi;
+        m_mzccZcdiReceivedAt[originator] = receivedAt;
+        constexpr std::size_t MAX_MZCC_ZCDI_RECEPTIONS = 256;
+        if (m_mzccZcdiReceptionQueue.size() >= MAX_MZCC_ZCDI_RECEPTIONS)
+        {
+            m_mzccZcdiReceptionQueue.pop_front();
+            ++m_mzccZcdiQueueDrops;
+        }
+        m_mzccZcdiReceptionQueue.push_back(
+            {originator, hello.mzccZcdi, receivedAt,
+             msg.GetMessageSequenceNumber()});
     }
 
     LinkSensing""", "olsr-routing-protocol.cc:receive")
@@ -135,6 +158,25 @@ const std::map<Ipv4Address, Time>&
 RoutingProtocol::GetMzccZcdiReceivedAt() const
 {
     return m_mzccZcdiReceivedAt;
+}
+
+std::vector<RoutingProtocol::MzccZcdiReception>
+RoutingProtocol::TakeMzccZcdiReceived()
+{
+    std::vector<MzccZcdiReception> result;
+    result.reserve(m_mzccZcdiReceptionQueue.size());
+    while (!m_mzccZcdiReceptionQueue.empty())
+    {
+        result.push_back(std::move(m_mzccZcdiReceptionQueue.front()));
+        m_mzccZcdiReceptionQueue.pop_front();
+    }
+    return result;
+}
+
+uint64_t
+RoutingProtocol::GetMzccZcdiQueueDrops() const
+{
+    return m_mzccZcdiQueueDrops;
 }
 
 """ + needle, "olsr-routing-protocol.cc:accessors")

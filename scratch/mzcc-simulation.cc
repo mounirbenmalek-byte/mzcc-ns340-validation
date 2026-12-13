@@ -83,7 +83,10 @@ struct SimParams {
     double      objectSizeKB;   // Average content object size (8 KB)
     bool        packetMode;      // explicit UDP content transactions, not oracle
     bool        nativeZcdi;      // actual ZCDI extension in modified OLSR HELLO
-    bool        linkAwareDzar = false; // E22: require current symmetric OLSR neighbor for targeted lookup
+    bool        linkAwareDzar = false; // E32: require current symmetric OLSR neighbor for targeted lookup
+    uint32_t    dzarGraceMs = 350; // E33: targeted-response grace period before discovery fallback
+    bool        adaptiveDzarGrace = false; // E34: local EWMA-based grace adaptation
+    bool        temporalZcdiAggregation = false; // E36: process queued HELLO snapshots and smooth neighbor demand
 
     // MZCC parameters
     uint32_t    adaptiveDegree = 0;
@@ -305,6 +308,9 @@ std::vector<Ptr<MzccCacheApp>> InstallMzccApps(
         app->SetPacketMode(p.packetMode);
         app->SetNativeHelloZcdi(p.nativeZcdi);
         app->SetLinkAwareDzar(p.linkAwareDzar);
+        app->SetDzarGraceMs(p.dzarGraceMs);
+        app->SetAdaptiveDzarGrace(p.adaptiveDzarGrace);
+        app->SetTemporalZcdiAggregation(p.temporalZcdiAggregation);
         if (p.nativeZcdi) {
             Ptr<Ipv4> ipv4 = nodes.Get(i)->GetObject<Ipv4>();
             Ptr<Ipv4ListRouting> list = DynamicCast<Ipv4ListRouting>(ipv4->GetRoutingProtocol());
@@ -478,11 +484,19 @@ void WriteHeader(std::ofstream& csv) {
         << "zcElections,zcFailures,recoveryTimeMs,zcdiStaleness,"
         << "totalRequests,zoneHits,cacheMisses,measurementMode,"
         << "packetResponses,packetTimeouts,meanResponseRttMs,"
+        << "meanDecisionLatencyMs,meanGraceWaitMs,meanPostDispatchMs,"
+        << "decisionLatencySamples,graceWaitSamples,postDispatchSamples,"
+        << "meanTargetedResponseRttMs,meanFallbackCacheResponseRttMs,meanOriginResponseRttMs,"
+        << "targetedResponseSamples,fallbackCacheResponseSamples,originResponseSamples,"
+        << "candidateExpiredRejections,candidateNonSymmetricRejections,"
         << "dzarTargetedRequests,dzarFallbacks,dzarNoCandidateFallbacks,"
         << "dzarGraceTimeoutFallbacks,dzarTargetedResponses,"
         << "nativeZcdiEnabled,nativeZcdiReceived,"
         << "zcSingleSamples,zcMissingSamples,zcSplitBrainSamples,zcInjectedFailures,e11FirstRecoveryMs,"
-        << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode\n";
+        << "mzccUdpControlAppBytes,mzccUdpControlDatagrams,mzccUdpControlAppBpsPerNode,"
+        << "cacheSize,requestRate,catalogSize,zipfBeta,"
+        << "evictionDecisions,evictionDiffLru,evictionCandidateCount,"
+        << "evictionPositiveZcdi,evictionMinZoneTies\n";
 }
 
 void WriteResults(std::ofstream& csv,
@@ -500,6 +514,11 @@ void WriteResults(std::ofstream& csv,
     uint64_t totalNativeZcdiReceived = 0;
     uint64_t evictions=0, diffLru=0, candidates=0, positive=0, minTies=0;
     double totalPacketRttMs = 0.0;
+    double totalDecisionLatencyMs = 0.0, totalGraceWaitMs = 0.0, totalPostDispatchMs = 0.0;
+    uint64_t decisionLatencySamples = 0, graceWaitSamples = 0, postDispatchSamples = 0;
+    double totalTargetedRtt = 0.0, totalFallbackCacheRtt = 0.0, totalOriginRtt = 0.0;
+    uint64_t targetedResponseSamples = 0, fallbackCacheResponseSamples = 0, originResponseSamples = 0;
+    uint64_t candidateExpiredRejections = 0, candidateNonSymmetricRejections = 0;
     uint64_t totalMisses = 0, totalZcElections = 0, totalZcFailures = 0;
     uint64_t totalInjectedFailures = 0;
     double   totalLatencyMs = 0.0;
@@ -532,6 +551,20 @@ void WriteResults(std::ofstream& csv,
         totalDzarGraceTimeoutFallbacks += s.dzarGraceTimeoutFallbacks;
         totalDzarTargetedResponses += s.dzarTargetedResponses;
         totalPacketRttMs     += s.totalPacketRttMs;
+        totalDecisionLatencyMs += s.totalDecisionLatencyMs;
+        totalGraceWaitMs += s.totalGraceWaitMs;
+        totalPostDispatchMs += s.totalPostDispatchMs;
+        decisionLatencySamples += s.decisionLatencySamples;
+        graceWaitSamples += s.graceWaitSamples;
+        postDispatchSamples += s.postDispatchSamples;
+        totalTargetedRtt += s.totalTargetedResponseRttMs;
+        totalFallbackCacheRtt += s.totalFallbackCacheResponseRttMs;
+        totalOriginRtt += s.totalOriginResponseRttMs;
+        targetedResponseSamples += s.targetedResponseSamples;
+        fallbackCacheResponseSamples += s.fallbackCacheResponseSamples;
+        originResponseSamples += s.originResponseSamples;
+        candidateExpiredRejections += s.candidateExpiredRejections;
+        candidateNonSymmetricRejections += s.candidateNonSymmetricRejections;
         totalZcElections  += s.zcElections;
         totalZcFailures   += s.zcFailures;
         totalInjectedFailures += s.zcInjectedFailures;
@@ -561,6 +594,18 @@ void WriteResults(std::ofstream& csv,
     double avgStaleness = totalStaleness / n;
     double meanResponseRttMs = totalPacketResponses > 0
         ? totalPacketRttMs / static_cast<double>(totalPacketResponses) : 0.0;
+    double meanDecisionLatencyMs = decisionLatencySamples > 0
+        ? totalDecisionLatencyMs / static_cast<double>(decisionLatencySamples) : 0.0;
+    double meanGraceWaitMs = graceWaitSamples > 0
+        ? totalGraceWaitMs / static_cast<double>(graceWaitSamples) : 0.0;
+    double meanPostDispatchMs = postDispatchSamples > 0
+        ? totalPostDispatchMs / static_cast<double>(postDispatchSamples) : 0.0;
+    double meanTargetedResponseRttMs = targetedResponseSamples > 0
+        ? totalTargetedRtt / static_cast<double>(targetedResponseSamples) : 0.0;
+    double meanFallbackCacheResponseRttMs = fallbackCacheResponseSamples > 0
+        ? totalFallbackCacheRtt / static_cast<double>(fallbackCacheResponseSamples) : 0.0;
+    double meanOriginResponseRttMs = originResponseSamples > 0
+        ? totalOriginRtt / static_cast<double>(originResponseSamples) : 0.0;
 
     double stdLat = 0.0;
     if (allLatencies.size() > 1) {
@@ -597,7 +642,14 @@ void WriteResults(std::ofstream& csv,
         << totalReq << "," << totalZoneHits << "," << totalMisses << ","
         << (p.packetMode ? "udp_packet_rtt" : "synthetic_oracle") << ","
         << totalPacketResponses << "," << totalPacketTimeouts << ","
-        << meanResponseRttMs << "," << totalDzarTargetedRequests << ","
+        << meanResponseRttMs << "," << meanDecisionLatencyMs << ","
+        << meanGraceWaitMs << "," << meanPostDispatchMs << ","
+        << decisionLatencySamples << "," << graceWaitSamples << ","
+        << postDispatchSamples << "," << meanTargetedResponseRttMs << ","
+        << meanFallbackCacheResponseRttMs << "," << meanOriginResponseRttMs << ","
+        << targetedResponseSamples << "," << fallbackCacheResponseSamples << ","
+        << originResponseSamples << "," << candidateExpiredRejections << ","
+        << candidateNonSymmetricRejections << "," << totalDzarTargetedRequests << ","
         << totalDzarFallbacks << "," << totalDzarNoCandidateFallbacks << ","
         << totalDzarGraceTimeoutFallbacks << "," << totalDzarTargetedResponses << ","
         << (p.nativeZcdi ? 1 : 0)
@@ -608,7 +660,9 @@ void WriteResults(std::ofstream& csv,
         << (e11.firstRecoveryAt >= 0 ? (e11.firstRecoveryAt - e11.injectedAt) * 1000.0 : -1.0) << ","
         << totalMeasuredUdpControlAppBytes << ","
         << totalMeasuredUdpControlDatagrams << ","
-        << bps(totalMeasuredUdpControlAppBytes) << "\n";
+        << bps(totalMeasuredUdpControlAppBytes) << ","
+        << p.cacheSize << "," << p.requestRate << "," << p.catalogSize << "," << p.zipfBeta << ","
+        << evictions << "," << diffLru << "," << candidates << "," << positive << "," << minTies << "\n";
 
     if (p.experiment.find("E24_") == 0 || p.experiment.find("E26_") == 0 || p.experiment.find("E31_") == 0) {
         std::cout << "[E24_DIAG] " << p.experiment << " seed=" << p.seed
@@ -1080,6 +1134,63 @@ void RunE32(SimParams p, std::ofstream& csv) {
     RunSimulation(p, csv);
 }
 
+// E36 — Receiver-side temporal aggregation of successive native HELLO/ZCDI updates.
+void RunE36(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E36 requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.zcdiVariant = 2; // expose normalized per-neighbor ZCDI demand scores to both matched modes
+    p.alpha = 0.4;
+    p.experiment = p.temporalZcdiAggregation
+        ? "E36_TEMPORAL_AGGREGATION" : "E36_LATEST_SNAPSHOT_CONTROL";
+    ApplyMobilityPreset(p);
+    NS_LOG_INFO("=== E36 receiver mode="
+                << (p.temporalZcdiAggregation ? "TEMPORAL" : "LATEST")
+                << " seed=" << p.seed << " mobility=" << p.mobility
+                << " adaptiveGrace=" << p.adaptiveDzarGrace << " ===");
+    RunSimulation(p, csv);
+}
+
+// E36-B — Stress test with a deliberately constrained cache and higher request pressure.
+void RunE36B(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E36-B requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.zcdiVariant = 2;
+    p.alpha = 0.4;
+    p.experiment = p.temporalZcdiAggregation
+        ? "E36B_TEMPORAL_AGGREGATION" : "E36B_LATEST_SNAPSHOT_CONTROL";
+    ApplyMobilityPreset(p);
+    NS_ABORT_MSG_IF(p.cacheSize > 10 || p.requestRate < 1.0,
+                    "E36-B stress profile requires cacheSize<=10 and requestRate>=1.0");
+    NS_LOG_INFO("=== E36-B stress receiver mode="
+                << (p.temporalZcdiAggregation ? "TEMPORAL" : "LATEST")
+                << " seed=" << p.seed << " mobility=" << p.mobility
+                << " cacheSize=" << p.cacheSize
+                << " requestRate=" << p.requestRate
+                << " adaptiveGrace=" << p.adaptiveDzarGrace << " ===");
+    RunSimulation(p, csv);
+}
+
+// E34 — Adaptive DZAR grace: local EWMA of targeted-response RTT,
+// bounded to 100–250 ms; startup estimate reproduces the E33 150 ms candidate.
+void RunE34(SimParams p, std::ofstream& csv) {
+    NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi,
+                    "E34 requires packet mode and native OLSR HELLO/ZCDI");
+    p.policy = "MZCC_DZAR";
+    p.linkAwareDzar = true;
+    p.adaptiveDzarGrace = true;
+    p.dzarGraceMs = 150; // startup fallback; EWMA controls subsequent requests
+    p.alpha = 0.4;
+    p.experiment = "E34_MZCC_DZAR_ADAPTIVE_GRACE";
+    ApplyMobilityPreset(p);
+    NS_LOG_INFO("=== E34 adaptive DZAR grace seed=" << p.seed
+                << " mobility=" << p.mobility << " ===");
+    RunSimulation(p, csv);
+}
+
 // ============================================================
 // ALL_COOP — Run all 5 cooperative baselines + MZCC variants
 // Produces the full comparison table for the paper.
@@ -1134,6 +1245,9 @@ int main(int argc, char* argv[]) {
     cmd.AddValue("packetMode", "Use UDP content request/response and RTT (0 or 1)", p.packetMode);
     cmd.AddValue("nativeZcdi", "Carry binary ZCDI in patched OLSR HELLO (0 or 1)", p.nativeZcdi);
     cmd.AddValue("linkAwareDzar", "Require current symmetric OLSR neighbor for DZAR target selection (0 or 1)", p.linkAwareDzar);
+    cmd.AddValue("dzarGraceMs", "DZAR targeted-response grace period before discovery fallback (ms; 50..1000)", p.dzarGraceMs);
+    cmd.AddValue("adaptiveDzarGrace", "Use local EWMA-based adaptive DZAR grace (0 or 1)", p.adaptiveDzarGrace);
+    cmd.AddValue("temporalZcdiAggregation", "Process all queued HELLO ZCDI updates with per-neighbor temporal EWMA (0 or 1)", p.temporalZcdiAggregation);
     cmd.AddValue("catalogSize", "Content catalog size", p.catalogSize);
     cmd.AddValue("cacheSize",   "Cache size per node", p.cacheSize);
     cmd.AddValue("zcFailure",   "ZC failure time (s), -1=none", p.zcFailureTime);
@@ -1146,6 +1260,7 @@ int main(int argc, char* argv[]) {
         p.cacheSize > p.catalogSize || p.K == 0 || p.simTime <= p.warmupTime ||
         p.requestRate <= 0.0 || p.helloInterval <= 0.0 ||
         p.objectSizeKB < 1.0/1024.0 || p.objectSizeKB > 32.0 || p.segmentBytes > 1200 ||
+        p.dzarGraceMs < 50 || p.dzarGraceMs > 1000 ||
         (p.packetMode && p.nNodes < 2) ||
         (p.nativeZcdi && (p.K > 50 || p.nNodes >= 65535 || p.nZones >= 65535))) {
         std::cerr << "ERROR: invalid simulation parameters" << std::endl;
@@ -1244,6 +1359,9 @@ int main(int argc, char* argv[]) {
     else if (exp == "E20")      RunE20(p, csvFile);
     else if (exp == "E21")      RunE21(p, csvFile);
     else if (exp == "E32")      RunE32(p, csvFile);
+    else if (exp == "E34")      RunE34(p, csvFile);
+    else if (exp == "E36")      RunE36(p, csvFile);
+    else if (exp == "E36B")     RunE36B(p, csvFile);
     else if (exp == "E31") {
         NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi, "E31 requires packet mode and native ZCDI");
         p.policy = "MZCC_1H";
