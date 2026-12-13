@@ -1,0 +1,81 @@
+name: Deterministic TR-GATE-01 peer delivery
+
+on:
+  push:
+    branches:
+      - "feat/tr-gate-01-deterministic-20261213"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tr-gate-01-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deterministic-peer-delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install NS-3.40 prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build git python3 python3-dev pkg-config
+      - name: Test trace tools
+        run: |
+          python3 -m py_compile tools/validate_delivery_trace.py tools/merge_request_traces.py
+          python3 -m unittest discover -s tests -v
+      - name: Fetch NS-3.40
+        run: |
+          git clone --depth 1 --branch ns-3.40 https://github.com/nsnam/ns-3-dev-git.git "$RUNNER_TEMP/ns-3.40"
+          git -C "$RUNNER_TEMP/ns-3.40" rev-parse HEAD | tee ns340_commit.txt
+      - name: Patch and stage MZCC
+        run: |
+          python3 scripts/patch_ns340_olsr_zcdi.py "$RUNNER_TEMP/ns-3.40"
+          bash scripts/stage_ns340.sh "$RUNNER_TEMP/ns-3.40"
+      - name: Configure and compile
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -o pipefail
+          ./ns3 configure --disable-examples --disable-tests 2>&1 | tee "$GITHUB_WORKSPACE/tr-gate-configure.log"
+          ./ns3 build -j 2 2>&1 | tee "$GITHUB_WORKSPACE/tr-gate-build.log"
+      - name: Run deterministic three-node peer-delivery gate
+        working-directory: ${{ runner.temp }}/ns-3.40
+        run: |
+          set -euxo pipefail
+          ./ns3 run "mzcc --experiment=TR_GATE_01 --outputDir=$GITHUB_WORKSPACE/tr_gate_01" 2>&1 | tee "$GITHUB_WORKSPACE/tr-gate-simulation.log"
+      - name: Merge and validate request trace
+        run: |
+          set -euxo pipefail
+          python3 tools/merge_request_traces.py "tr_gate_01/TR_GATE_01_seed*_node*_request_events.csv" -o tr_gate_01/TR_GATE_01_request_events.csv
+          python3 tools/validate_delivery_trace.py tr_gate_01/TR_GATE_01_request_events.csv --json | tee tr_gate_01/TR_GATE_01_trace_validation.json
+          python3 - <<'PY'
+          import csv, json
+          from pathlib import Path
+          p = Path("tr_gate_01/TR_GATE_01_request_events.csv")
+          rows = list(csv.DictReader(p.open(newline="", encoding="utf-8")))
+          assert len([r for r in rows if r["event"] == "request_started"]) == 1, rows
+          assert len([r for r in rows if r["event"] == "terminal" and r["terminal_state"] == "peer_delivered"]) == 1, rows
+          assert any(r["event"] == "peer_response_received" and r["payload_hash_valid"] == "true" and r["holder_id"] == "1" for r in rows), rows
+          assert not any(r["event"] == "origin_request_sent" for r in rows), rows
+          result = json.loads(Path("tr_gate_01/TR_GATE_01_trace_validation.json").read_text())
+          assert result["status"] == "PASS", result
+          print("TR-GATE-01 PASS: requester node 2 received object 42 from peer node 1 with deterministic payload integrity; origin not used.")
+          PY
+      - name: Upload TR-GATE-01 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tr-gate-01-evidence
+          if-no-files-found: warn
+          path: |
+            ns340_commit.txt
+            tr-gate-configure.log
+            tr-gate-build.log
+            tr-gate-simulation.log
+            tr_gate_01/
