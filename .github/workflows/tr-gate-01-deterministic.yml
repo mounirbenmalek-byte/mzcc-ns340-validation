@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: tr-gate-01-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deterministic-peer-delivery:
