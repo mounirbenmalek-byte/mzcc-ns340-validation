@@ -47,6 +47,16 @@ namespace ns3
 NS_LOG_COMPONENT_DEFINE("MzccCacheApp");
 NS_OBJECT_ENSURE_REGISTERED(MzccCacheApp);
 
+namespace {
+uint8_t MzccGateContentByte(uint32_t objectId, uint32_t offset) {
+    uint32_t x = objectId * 0x9e3779b9u + offset * 0x85ebca6bu;
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    return static_cast<uint8_t>(x & 0xffu);
+}
+}
+
 // ============================================================
 // TypeId registration
 // ============================================================
@@ -120,6 +130,12 @@ void MzccCacheApp::StartApplication(void) {
 
     SetupSockets();
 
+    if (!m_requestTracePath.empty()) {
+        m_requestTrace.open(m_requestTracePath, std::ios::out | std::ios::trunc);
+        NS_ABORT_MSG_IF(!m_requestTrace.is_open(), "Cannot open request trace: " << m_requestTracePath);
+        m_requestTrace << "run_id,seed,node_id,request_id,object_id,event,time_s,holder_id,response_source,payload_bytes,payload_hash_valid,terminal_state,reason\\n";
+    }
+
     m_scoreZC = ComputeScoreZC();
 
     // ZC election and ZCDI beacon (not needed for MZCC-1H baselines without ZC)
@@ -144,13 +160,16 @@ void MzccCacheApp::StartApplication(void) {
             &MzccCacheApp::SendZcdiBeacon, this);
     }
 
-    // First content request (after warmup)
-    if (!(m_packetMode && m_contentOrigin)) {
-        // Populate caches during the warm-up interval; statistics start at
-        // m_warmupTime, so these requests do not bias reported metrics.
+    // Random workload is disabled for deterministic acceptance scenarios.
+    if (m_automaticRequests && !(m_packetMode && m_contentOrigin)) {
         double firstReq = m_reqIntervalRv->GetValue();
         m_requestEvent = Simulator::Schedule(
             Seconds(firstReq), &MzccCacheApp::ScheduleNextRequest, this);
+    }
+    if (m_gateRequestEnabled) {
+        NS_ABORT_MSG_IF(!m_packetMode, "TR gate request requires packet mode");
+        Simulator::Schedule(Seconds(m_gateRequestDelay),
+                            &MzccCacheApp::HandleContentRequest, this, m_gateObjectId);
     }
 
     // Inject failure only after a node has actually become coordinator.
@@ -184,6 +203,7 @@ void MzccCacheApp::StopApplication(void) {
     m_zhrLogEvent.Cancel();
 
     FinalizeStats(Simulator::Now().GetSeconds());
+    if (m_requestTrace.is_open()) m_requestTrace.close();
 
     if (m_recvSocket) {
         m_recvSocket->Close();
@@ -1394,6 +1414,7 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
     pending.timeout = Simulator::Schedule(Seconds(2.0),
         &MzccCacheApp::PacketRequestTimeout, this, requestId);
     m_pendingPacketRequests.emplace(requestId, pending);
+    LogRequestEvent(requestId, objectId, "request_started");
 
     std::ostringstream payload;
     payload << m_nodeIndex << "," << requestId << "," << objectId << "," << m_zoneId;
@@ -1444,6 +1465,8 @@ void MzccCacheApp::BeginPacketRequest(uint32_t objectId) {
             state.targetedAddress = best->address;
             state.acceptedResponders.insert(best->address);
             state.selectionDone = true;
+            LogRequestEvent(requestId, objectId, "peer_selected", best->nodeId, "peer");
+            LogRequestEvent(requestId, objectId, "peer_request_sent", best->nodeId, "peer");
             if (m_collectingStats) ++m_stats.dzarTargetedRequests;
             std::ostringstream targeted;
             targeted << m_nodeIndex << "," << requestId << "," << objectId
@@ -1474,6 +1497,10 @@ void MzccCacheApp::StartDiscoveryFallback(uint32_t requestId, bool noCandidate) 
     pending.selected = Ipv4Address::GetAny();
     pending.selectionDone = false;
     pending.offers.clear();
+    if (!pending.fallbackLogged) {
+        LogRequestEvent(requestId, pending.objectId, "fallback_started", UINT32_MAX, "", false, "", noCandidate ? "no_candidate" : "grace_timeout");
+        pending.fallbackLogged = true;
+    }
     if (m_collectingStats) {
         ++m_stats.dzarFallbacks;
         if (noCandidate) ++m_stats.dzarNoCandidateFallbacks;
@@ -1495,11 +1522,17 @@ void MzccCacheApp::SelectCacheResponder(uint32_t requestId) {
     auto& pending = it->second;
     pending.selectionDone = true;
     if (pending.offers.empty()) {
+        if (!pending.fallbackLogged) {
+            LogRequestEvent(requestId, pending.objectId, "fallback_started", UINT32_MAX, "", false, "", "no_peer_offer");
+            pending.fallbackLogged = true;
+        }
         ForwardPacketRequestToOrigin(requestId);
         return;
     }
     pending.selected = *pending.offers.begin();
     pending.acceptedResponders.insert(pending.selected);
+    LogRequestEvent(requestId, pending.objectId, "peer_selected", UINT32_MAX, "peer");
+    LogRequestEvent(requestId, pending.objectId, "peer_request_sent", UINT32_MAX, "peer");
     std::ostringstream payload;
     payload << m_nodeIndex << "," << requestId << "," << pending.objectId << "," << m_zoneId << ",2";
     SendMessage(m_sendSocket, pending.selected, MZCC_PORT, MSG_CONTENT_REQUEST, payload.str());
@@ -1516,6 +1549,11 @@ void MzccCacheApp::ForwardPacketRequestToOrigin(uint32_t requestId) {
         it->second.selectionDone = true;
         it->second.originSent = true;
     }
+    if (!it->second.fallbackLogged) {
+        LogRequestEvent(requestId, it->second.objectId, "fallback_started", UINT32_MAX, "", false, "", "origin_fallback");
+        it->second.fallbackLogged = true;
+    }
+    LogRequestEvent(requestId, it->second.objectId, "origin_request_sent", UINT32_MAX, "origin");
     std::ostringstream payload;
     payload << m_nodeIndex << "," << requestId << ","
             << it->second.objectId << "," << m_zoneId;
@@ -1563,6 +1601,7 @@ void MzccCacheApp::PacketRequestTimeout(uint32_t requestId) {
     auto it = m_pendingPacketRequests.find(requestId);
     if (it == m_pendingPacketRequests.end()) return;
     const uint32_t objectId = it->second.objectId;
+    LogRequestEvent(requestId, objectId, "terminal", UINT32_MAX, "", false, "failed_timeout", "request_timeout");
     const double elapsedMs =
         (Simulator::Now() - it->second.startedAt).GetSeconds() * 1000.0;
     m_pendingPacketRequests.erase(it);
@@ -1571,6 +1610,25 @@ void MzccCacheApp::PacketRequestTimeout(uint32_t requestId) {
         ++m_stats.packetTimeouts;
         RecordRequest(objectId, false, false, elapsedMs);
     }
+}
+
+void MzccCacheApp::LogRequestEvent(uint32_t requestId, uint32_t objectId,
+                                      const std::string& event, uint32_t holderId,
+                                      const std::string& responseSource,
+                                      bool payloadHashValid,
+                                      const std::string& terminalState,
+                                      const std::string& reason) {
+    if (!m_requestTrace.is_open()) return;
+    m_requestTrace << m_traceRunId << "," << m_traceSeed << "," << m_nodeIndex
+                   << "," << requestId << "," << objectId << "," << event
+                   << "," << std::fixed << std::setprecision(6)
+                   << Simulator::Now().GetSeconds() << ",";
+    if (holderId == UINT32_MAX) m_requestTrace << "";
+    else m_requestTrace << holderId;
+    m_requestTrace << "," << responseSource << "," << m_objectBytes << ","
+                   << (payloadHashValid ? "true" : "false") << ","
+                   << terminalState << "," << reason << "\\n";
+    m_requestTrace.flush();
 }
 
 void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
@@ -1658,6 +1716,33 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const auto dataStart = wire.find('|', sep + 1);
                 if (dataStart == std::string::npos) continue;
                 if (!m_segmentBytes && wire.size() - dataStart - 1 != m_objectBytes) continue;
+                bool payloadValid = true;
+                uint32_t payloadOffset = 0;
+                uint32_t payloadLength = m_objectBytes;
+                if (!payloadValid) {
+                    if (pending != m_pendingPacketRequests.end() && pending->second.objectId == objectId)
+                        LogRequestEvent(seq, objectId, "peer_response_rejected", UINT32_MAX,
+                                        cacheFlag == 1 ? "peer" : "origin", false, "", "payload_integrity_mismatch");
+                    continue;
+                }
+                if (m_segmentBytes) {
+                    const uint32_t index = static_cast<uint32_t>(std::stoul(fields[4]));
+                    const uint32_t count = static_cast<uint32_t>(std::stoul(fields[5]));
+                    const uint32_t expected = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
+                    if (count != expected || index >= count) continue;
+                    payloadOffset = index * m_segmentBytes;
+                    payloadLength = std::min(m_segmentBytes, m_objectBytes - payloadOffset);
+                }
+                if (wire.size() - dataStart - 1 != payloadLength) payloadValid = false;
+                if (payloadValid) {
+                    for (uint32_t j = 0; j < payloadLength; ++j) {
+                        const uint8_t actual = static_cast<uint8_t>(wire[dataStart + 1 + j]);
+                        if (actual != MzccGateContentByte(objectId, payloadOffset + j)) {
+                            payloadValid = false;
+                            break;
+                        }
+                    }
+                }
                 const Ipv4Address source =
                     InetSocketAddress::ConvertFrom(from).GetIpv4();
                 if (cacheFlag == 0 && source != m_contentOriginAddress) continue;
@@ -1670,9 +1755,7 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 if (m_segmentBytes) {
                     const uint32_t index = static_cast<uint32_t>(std::stoul(fields[4]));
                     const uint32_t count = static_cast<uint32_t>(std::stoul(fields[5]));
-                    const uint32_t expected = (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes;
-                    if (count != expected || index >= count ||
-                        wire.size() - dataStart - 1 != std::min(m_segmentBytes, m_objectBytes - index*m_segmentBytes)) continue;
+                    if (count != (m_objectBytes + m_segmentBytes - 1) / m_segmentBytes || index >= count) continue;
                     auto& received = pending->second.segments[{source, cacheFlag}];
                     received.insert(index);
                     if (received.size() != count) continue;
@@ -1680,6 +1763,13 @@ void MzccCacheApp::HandleReceive(Ptr<Socket> socket) {
                 const double elapsedMs =
                     (Simulator::Now() - pending->second.startedAt).GetSeconds() * 1000.0;
                 const bool targetedResponse = source == pending->second.targetedAddress;
+                const std::string responseSource = cacheFlag == 1 ? "peer" : "origin";
+                LogRequestEvent(seq, objectId,
+                                cacheFlag == 1 ? "peer_response_received" : "origin_response_received",
+                                UINT32_MAX, responseSource, true);
+                LogRequestEvent(seq, objectId, "terminal", UINT32_MAX,
+                                responseSource, true,
+                                cacheFlag == 1 ? "peer_delivered" : "origin_delivered");
                 pending->second.timeout.Cancel();
                 m_pendingPacketRequests.erase(pending);
                 InsertIntoCache(objectId);
