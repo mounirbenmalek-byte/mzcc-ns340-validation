@@ -1179,7 +1179,7 @@ int main(int argc, char* argv[]) {
         p.catalogSize = 100;
         p.cacheSize = 10;
         p.requestRate = 0.1;
-        p.mobility = "S1";
+        p.mobility = "STATIC";
         p.outputDir = p.outputDir.empty() ? "tr_gate_01" : p.outputDir;
     }
 
