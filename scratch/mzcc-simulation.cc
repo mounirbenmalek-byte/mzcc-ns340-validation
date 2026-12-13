@@ -1286,6 +1286,7 @@ int main(int argc, char* argv[]) {
     else if (exp == "E20")      RunE20(p, csvFile);
     else if (exp == "E21")      RunE21(p, csvFile);
     else if (exp == "E32")      RunE32(p, csvFile);
+    else if (exp == "TR_GATE_01") RunSimulation(p, csvFile);
     else if (exp == "E31") {
         NS_ABORT_MSG_IF(!p.packetMode || !p.nativeZcdi, "E31 requires packet mode and native ZCDI");
         p.policy = "MZCC_1H";
