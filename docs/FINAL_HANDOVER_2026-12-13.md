@@ -15,6 +15,8 @@ This is **not yet a certified final scientific release of the historical private
 
 - Repository: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation
 - Documentation consolidation PR #13: merged.
+- Finalization handover PR #15: merged on 2026-12-14 (merge commit `b5fef9b40531138e6b33d3c67d9a16390f67769b`); the updated handover and supplemental TR-GATE-01 evidence are now on public `main`.
+- Private research repository manuscript PR #3: merged on 2026-12-14 (merge commit `e589bb6961c101db345e0c136d7d0996cbbe67f7`); the v0.2 manuscript is now on private `main` as a working draft, not a submission-ready paper.
 - Request-trace harness PR #14: merged.
 - Run 108: successful controlled alternate-peer and mobility validation; see [Run 108 report](RUN_108_VALIDATION_AND_RELEASE_DECISION_2026-12-12.md).
 - Run 112: successful bounded public NS-3.40 validation; [workflow](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49156773379).
