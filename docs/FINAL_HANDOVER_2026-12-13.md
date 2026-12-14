@@ -1,38 +1,46 @@
-# MZCC-TR — finalization handover (2026-12-13)
+# MZCC-TR — finalization handover (2026-12-14)
 
 ## Executive decision
 
-The documentation consolidation has been merged into `main`. The public repository has successful bounded NS-3.40 validation evidence, including Run 108 and Run 111. This is **not** a certified final scientific release of the historical private MZCC-TR implementation.
+The public validation/evidence package has progressed materially:
 
-Do not describe the public validation snapshot as the historical private V61/F02B1 source tree or as the exact U15-R6 executable lineage.
+- Run 108 completed the bounded controlled alternate-peer failover and S1/S2/S3 mobility campaigns on the curated public snapshot.
+- Run 112 completed successfully after the documentation consolidation.
+- Run 118 completed successfully with ns-3.40 + MZCC compilation and native OLSR HELLO/ZCDI serialization smoke validation.
+- TR-GATE-01 Run 12 passed its deterministic three-node, request-linked peer-delivery acceptance assertions on a separate feature branch.
+
+This is **not yet a certified final scientific release of the historical private MZCC-TR implementation**. Keep the public curated snapshot, historical private V61/F02B1, and U15-R6 evidence lineages distinct.
 
 ## Repository state
 
 - Repository: https://github.com/mounirbenmalek-byte/mzcc-ns340-validation
-- Documentation consolidation PR #13: merged on 2026-12-13.
-- Merge commit: `dac3b15c39203faa251e866b8e9b809ccf13d061`.
-- Run 108: successful bounded packet-backed failover and S1/S2/S3 mobility validation on the curated public snapshot.
-- Run 111: successful public NS-3.40 compile/codec/HELLO smoke validation (as previously observed).
-- Run 112: triggered after the documentation merge; at the last status query it was still running at the ns-3.40 + MZCC compile step. No conclusion is available yet.
+- Documentation consolidation PR #13: merged.
+- Request-trace harness PR #14: merged.
+- Run 108: successful controlled alternate-peer and mobility validation; see [Run 108 report](RUN_108_VALIDATION_AND_RELEASE_DECISION_2026-12-12.md).
+- Run 112: successful bounded public NS-3.40 validation; [workflow](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49156773379).
+- Run 118: successful compile, codec checks and native HELLO/ZCDI serialization smoke test; [workflow](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49164998750).
+- TR-GATE-01 Run 12: successful narrow deterministic peer-delivery gate; [workflow](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49166564359) and [evidence artifact](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49166564359/artifacts/16698811480).
+- TR-GATE-01 was executed on branch `feat/tr-gate-01-deterministic-20261213`, commit `7d9bcad7114398c17590bd30a41d6361e0bccc7c`. This branch is not merged into main and is diverged from current main. Treat the result as supplemental branch-run evidence, not as proof that the current main source contains the gate implementation.
 - No formal GitHub Release is published.
 
-## What is complete
+## What is now demonstrated
 
-1. Historical R4 evidence package integrity and its recorded SHA-256 manifest checks.
-2. Statistical reproduction and structural receiver-trace reconciliation described in `docs/FINAL_RELEASE_STATUS_R4.md`.
-3. Run 108 controlled alternate-peer and mobility results documented in `docs/RUN_108_VALIDATION_AND_RELEASE_DECISION_2026-12-12.md`.
-4. Documentation update merged into the default branch.
+1. Historical R4 evidence-package integrity and recorded SHA-256 manifest checks, within the limits stated in [FINAL_RELEASE_STATUS_R4.md](FINAL_RELEASE_STATUS_R4.md).
+2. Statistical reproduction and structural receiver-trace reconciliation described in the R4 report.
+3. Run 108 controlled alternate-peer failover and mobility results on the curated public snapshot.
+4. Run 112 and Run 118 bounded public NS-3.40 build/smoke validation.
+5. TR-GATE-01: one deterministic three-node request was recorded as delivered from peer node 1 to requester node 2; the trace recorded valid deterministic payload integrity and no origin request. The merged trace had five rows, one request, zero coordinator events, and no validator errors or warnings. See [supplemental TR-GATE-01 evidence](TR_GATE_01_SUPPLEMENTAL_ACCEPTANCE_2026-12-13.md).
 
-## What is not certified
+## What remains uncertified
 
 1. Exact U15-R6 source-to-build-to-binary-to-run provenance.
 2. Exact historical private V61/F02B1 source tree and executable lineage.
-3. A successful build and execution of the private historical TR-V1 tree.
-4. TR-GATE-01: deterministic three-node, request-linked peer-to-peer content delivery, with proof that the requester receives the correct payload from a peer and does not use the origin for that transaction.
-5. Manuscript readiness and final independent scientific review.
-6. A tagged, formally published scientific release.
+3. A reproducible build and execution of the exact historical private source revision.
+4. Exhaustive reconciliation of private Google Drive and Windows archives; the R12 package was not an exhaustive copy of those private archives.
+5. Manuscript finalization and independent scientific review.
+6. Licensing/privacy review and a formally tagged release.
 
-The R4 report records unresolved source provenance, missing dependencies in the candidate V61 tree, no new ns-3.40 build in the R4 packaging environment, and limitations in what trace reconciliation proves. Preserve those caveats.
+The R4 report's limitations remain in force: candidate V61 is not automatically the exact U15-R6 implementation; historical dependencies and source lineage are not fully certified; some overhead is estimated; and trace consistency alone does not prove all end-to-end reliability claims.
 
 ## Fixed architecture to preserve
 
@@ -46,22 +54,17 @@ The R4 report records unresolved source provenance, missing dependencies in the 
 
 ## Minimum remaining closure sequence
 
-1. Record the final outcome of Run 112; do not rerun it if it passes.
-2. Freeze and identify the exact private TR-V1 source revision and all required dependencies.
-3. Build that exact tree with ns-3.40 and archive the build log, compiler/toolchain identity, source hashes, and executable hash.
-4. Run TR-GATE-01 with a deterministic three-node topology and request-linked payload verification; record packet traces and prove no origin request served that transaction.
-5. If TR-GATE-01 fails, fix the implementation and rerun only this gate.
-6. Complete the manuscript using only supported claims, explicitly retaining non-significant latency/overhead findings and provenance limitations.
-7. Perform licensing/privacy review, tag the exact release commit, and publish a release with code, manifest, evidence, and limitations.
+1. Keep Run 108 and TR-GATE-01 Run 12 as separate, correctly scoped evidence.
+2. If the deterministic gate code is to be maintained in main, port only the reviewed gate changes onto a fresh branch from current main; do not merge the diverged branch wholesale. Re-run the gate on that branch.
+3. Reconcile and freeze the exact private source revision, dependencies, and archive manifest. Explicitly record anything unavailable from Drive/Windows rather than claiming completeness.
+4. Build that exact private tree with ns-3.40 and archive source hashes, toolchain identity, build logs, executable hash, and run provenance.
+5. Finalize the manuscript using only supported claims. Report the non-significant latency/overhead findings and the historical provenance limitations without overstating the results.
+6. Complete licensing/privacy review, freeze the exact release commit, tag it, and publish code, manifests, evidence, and limitations.
 
 ## Time estimate
 
-- If the exact private source tree is buildable and TR-GATE-01 passes without a code fix: approximately 6–10 focused engineering hours plus manuscript/release review; realistically one working day for a prepared team.
-- If TR-GATE-01 exposes an implementation defect or the private source lineage must be reconstructed: 2–4 additional working days or more.
-- The 24-hour target is a planning objective, not a verified completion guarantee.
+The public bounded validation and narrow deterministic peer-delivery gate are complete. Remaining closure is primarily historical provenance, manuscript and release governance. A one-day finish is realistic only if the private source/archive material is immediately available and the manuscript is already near-final; otherwise allow several focused working days. This is a planning estimate, not a verified completion guarantee.
 
 ## Release statement
 
-**Current release classification: consolidated public validation and evidence handover. Not yet a certified final scientific release of the private MZCC-TR implementation.**
-
-This distinction is required for reproducibility and scientific integrity.
+**Current classification: consolidated public validation and evidence handover, with the deterministic TR-GATE-01 acceptance requirement demonstrated on a separate branch. Not yet a certified final scientific release of the historical private MZCC-TR implementation.**

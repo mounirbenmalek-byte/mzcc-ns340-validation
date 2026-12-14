@@ -69,10 +69,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the fixed architecture and 
 
 The R4 evidence-package status and limitations are documented in [FINAL_RELEASE_STATUS_R4.md](docs/FINAL_RELEASE_STATUS_R4.md). A one-command runner is available at [`tools/run_all_checks.py`](tools/run_all_checks.py). These checks reproduce archived data and trace consistency; they do not compile ns-3 or certify source/build/run provenance.
 
-## Finalization handover — 2026-12-13
+## Finalization handover — 2026-12-14
 
-The documentation consolidation is merged into `main`. See [the final handover and remaining scientific release gates](docs/FINAL_HANDOVER_2026-12-13.md) for the current repository state, evidence boundaries, exact remaining TR-GATE-01 requirement, and realistic closure estimate. This is a consolidated public validation/evidence handover, not yet a certified final release of the historical private MZCC-TR implementation.
+The current evidence handover is in [the updated finalization status](docs/FINAL_HANDOVER_2026-12-13.md). The deterministic three-node TR-GATE-01 request-level peer-delivery gate passed on a separate, unmerged branch; see [the supplemental acceptance report](docs/TR_GATE_01_SUPPLEMENTAL_ACCEPTANCE_2026-12-13.md). This closes that narrow test criterion, not the historical private-source provenance or final scientific release.
 
-## Latest CI result — 2026-12-12
+## Latest CI results — 2026-12-14
+
+The public snapshot's Run 118 completed successfully with ns-3.40 + MZCC compilation and native OLSR HELLO/ZCDI serialization smoke validation ([workflow](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49164998750)). Separately, TR-GATE-01 Run 12 passed its deterministic three-node peer-delivery trace and payload-integrity assertions on an unmerged branch ([workflow and evidence](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49166564359)). The latter is supplemental branch-run evidence, not a claim that the tested gate code is merged into `main`.
+
+## Previous comparative CI result — 2026-12-12
 
 GitHub Actions [run #108](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49018929326) completed successfully on the curated public snapshot. In addition to ns-3.40 build and native OLSR HELLO/ZCDI serialization, it ran packet-backed MZCC-1H acceptance, selected-peer suppression/alternate-peer failover, a paired 10-seed failover comparison, and 15 mobility runs across S1/S2/S3. See [consolidated Run 108 results and release decision](docs/RUN_108_VALIDATION_AND_RELEASE_DECISION_2026-12-12.md) and the [uploaded evidence artifact](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49018929326/artifacts/16637151199). This validates the bounded public snapshot and tested scenarios only; it does not certify historical private V61/F02B1 or U15-R6 source-to-binary provenance, nor make the manuscript submission-ready.
