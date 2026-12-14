@@ -75,6 +75,8 @@ The current evidence handover is in [the updated finalization status](docs/FINAL
 
 ## Latest CI results — 2026-12-14
 
+The post-merge public `main` validation [Run 49212711592](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49212711592) completed successfully on commit `01b32f807b58bd619ee6f1da9ec8edaab09933ae`. All build and smoke steps passed, including native HELLO/ZCDI serialization (`payload bytes 17`); the paired trace-harness workflow [49212711661](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49212711661) also passed. Evidence artifact 16718092828 has SHA-256 `c419afdbf1b4f85168764d819dc82cd187c035f16ec15fe452b6f5ee9500a2c7`. Three unused-variable compiler warnings remain non-fatal. This is bounded compile/smoke validation, not a new performance campaign or private historical source-provenance certification.
+
 The public snapshot's Run 118 completed successfully with ns-3.40 + MZCC compilation and native OLSR HELLO/ZCDI serialization smoke validation ([workflow](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49164998750)). Separately, TR-GATE-01 Run 12 passed its deterministic three-node peer-delivery trace and payload-integrity assertions on an unmerged branch ([workflow and evidence](https://github.com/mounirbenmalek-byte/mzcc-ns340-validation/actions/runs/49166564359)). The latter is supplemental branch-run evidence, not a claim that the tested gate code is merged into `main`.
 
 ## Previous comparative CI result — 2026-12-12
